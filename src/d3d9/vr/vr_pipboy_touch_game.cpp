@@ -8,6 +8,7 @@
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
 #include "vr_game_space.h"
+#include "vr_interface_shape.h"
 #include "vr_math.h"
 #include "vr_pipboy_size.h"
 #include "vr_pipboy_touch_game.h"
@@ -27,11 +28,14 @@ namespace dxvk {
     using TileSetFloatFn = void (__thiscall*)(void* tile, uint32_t trait, float value, bool propagate);
     using ZoomMapFn   = void (__thiscall*)(void* map, bool in, float factor);
     using PipBoyMouseFn = double (__thiscall*)(void* interfaceManager);
+    using PickMenusFn = void* (__fastcall*)(void* interfaceManager, void* unused, bool exactTarget);
+    using ScreenHeightFn = float (__cdecl*)();
 
     VrPipBoyTouchGame* g_touch = nullptr;
 
     uintptr_t g_checkButtons = VrGame::CheckPipBoyButtons;
     uintptr_t g_ray          = VrGame::CameraWindowPointToRay;
+    uintptr_t g_pickMenus    = VrGame::InterfacePickMenus;
 
     template<typename T>
     T field(const uint8_t* base, uintptr_t offset) {
@@ -247,6 +251,16 @@ namespace dxvk {
     if (!touch->m_hoverCalls)
       Logger::warn("VR: The interface's tile calls were not found, the last line the finger hovered stays lit");
 
+    // Another module that took the call keeps it, the finger then needs to
+    // be on the buttons
+    touch->m_slopCalls = VrGameMemory::matches(VrGame::InterfaceRealScreenHeight,
+        VrGame::InterfaceRealScreenHeightPrologue, sizeof(VrGame::InterfaceRealScreenHeightPrologue))
+      && VrGameMemory::chainCall(VrGame::PickMenusCallSite, VrGame::InterfacePickMenus,
+        reinterpret_cast<const void*>(&pickMenusHook), &g_pickMenus);
+
+    if (!touch->m_slopCalls)
+      Logger::warn("VR: The interface's pick was not found, the finger must be exactly on the Pip-Boy's buttons");
+
     return touch;
   }
 
@@ -388,6 +402,10 @@ namespace dxvk {
     point.inside   = onScreen.inside;
     point.plane    = { onScreen.plane.x * toMetres, onScreen.plane.y * toMetres };
     point.surface  = onScreen.surface;
+
+    // Texture units per metre along the glass, for the pick around the finger
+    if (toMetres > 0.0f)
+      m_uvPerMetre = { vrLength(faced.gradU) / toMetres, vrLength(faced.gradV) / toMetres };
 
     // The tab button the finger is over, within reach of its top
     ScreenFrame screenFrame;
@@ -568,6 +586,71 @@ namespace dxvk {
     *y   = touch->m_pickY;
     *tab = touch->m_pickTab;
     return touch->m_pickHit ? 1 : 0;
+  }
+
+
+  void* VrPipBoyTouchGame::pickAround(void* interfaceManager, bool exactTarget) {
+    auto previous = reinterpret_cast<PickMenusFn>(g_pickMenus);
+    auto manager  = static_cast<uint8_t*>(interfaceManager);
+
+    if (!field<uint8_t>(manager, VrGame::InterfaceMouseOverRenderedMenu))
+      return nullptr;
+
+    // The pick's pixels: u * height * aspect, v * height
+    double height = reinterpret_cast<ScreenHeightFn>(VrGame::InterfaceRealScreenHeight)();
+    double perMetreX = m_uvPerMetre.x * height * VrInterfaceShape::renderedMenuPickAspect();
+    double perMetreY = m_uvPerMetre.y * height;
+
+    if (!(perMetreX > 0.0) || !(perMetreY > 0.0) || !std::isfinite(perMetreX) || !std::isfinite(perMetreY))
+      return nullptr;
+
+    auto& mouseX = *reinterpret_cast<float*>(manager + VrGame::InterfacePipBoyMouseX);
+    auto& mouseY = *reinterpret_cast<float*>(manager + VrGame::InterfacePipBoyMouseY);
+    float fingerX = mouseX;
+    float fingerY = mouseY;
+    void* tile = nullptr;
+
+    // Nearest first: ring by ring, along the axes before the diagonals
+    for (uint32_t ring = 1; ring <= TouchSlopRings && !tile; ring++) {
+      double radius = TouchSlop * double(ring) / double(TouchSlopRings);
+
+      for (uint32_t i = 0; i < TouchSlopDirections && !tile; i++) {
+        uint32_t step = (i % 4) * 2 + i / 4;
+        double angle = 2.0 * 3.14159265358979 * double(step) / double(TouchSlopDirections);
+
+        mouseX = float(fingerX + std::cos(angle) * radius * perMetreX);
+        mouseY = float(fingerY + std::sin(angle) * radius * perMetreY);
+        tile = previous(interfaceManager, nullptr, exactTarget);
+      }
+    }
+
+    // The cursor stays at the finger
+    mouseX = fingerX;
+    mouseY = fingerY;
+
+    if (tile && !m_loggedSlop) {
+      Logger::info(str::format("VR: The right index finger was beside a button of the Pip-Boy, ",
+        "the pick around it took the nearest within ", TouchSlop, " m"));
+      m_loggedSlop = true;
+    }
+
+    return tile;
+  }
+
+
+  void* __fastcall VrPipBoyTouchGame::pickMenusHook(
+          void*                 interfaceManager,
+          void*                 unused,
+          bool                  exactTarget) {
+    auto previous = reinterpret_cast<PickMenusFn>(g_pickMenus);
+    void* tile = previous(interfaceManager, unused, exactTarget);
+    VrPipBoyTouchGame* touch = g_touch;
+
+    if (tile || !touch || !touch->m_active || !touch->m_slopCalls
+     || touch->m_aim.kind != VrPipBoyAimKind::Screen || !interfaceManager)
+      return tile;
+
+    return touch->pickAround(interfaceManager, exactTarget);
   }
 
 

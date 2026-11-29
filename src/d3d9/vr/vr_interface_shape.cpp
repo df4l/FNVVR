@@ -187,6 +187,11 @@ namespace dxvk {
   }
 
 
+  double VrInterfaceShape::renderedMenuPickAspect() {
+    return g_pickAspect;
+  }
+
+
   bool VrInterfaceShape::fixRenderedMenuClipTest() {
     // Another module that took the call keeps it
     if (!VrGameMemory::redirectCall(VrGame::PickMenusClipScaleCallSite, VrGame::InterfaceRealScreenWidth,

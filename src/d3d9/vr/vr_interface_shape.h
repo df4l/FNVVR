@@ -54,6 +54,15 @@ namespace dxvk {
      */
     static bool fixRenderedMenuClipTest();
 
+    /**
+     * \brief Width per height of the pixels a point picked on a rendered
+     *    menu's screen is turned into
+     *
+     * The game's 4/3, or the window's aspect once install has replaced it,
+     * see vrComputeRenderedMenuPickAspect.
+     */
+    static double renderedMenuPickAspect();
+
   };
 
 }

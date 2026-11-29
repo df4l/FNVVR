@@ -2195,6 +2195,25 @@ namespace dxvk {
     constexpr uintptr_t PickMenusClipScaleCallSite     = 0x00712BA3;
 
     /**
+     * InterfaceManager::PickMenus (__thiscall, bool abExactTargetOnly,
+     * returns the Tile under the mouse that has the target trait, or null),
+     * called once per InterfaceManager::Idle (0x0070C4A0) while the mouse
+     * moves. With bUsePipboyMode and bMouseOverRenderedMenu (+0x170) it
+     * picks at fPipBoyMouseX/Y (+0x4AC/+0x4B0, the rendered menu's window
+     * pixels: u * height * 4/3, v * height, see RenderedMenuPickAspectSite)
+     * instead of the cursor. InterfaceRealScreenHeight
+     * (InterfaceManager::GetRealScreenHeight, __cdecl, returns a float in
+     * st0) is the height those pixels use. ida-gog.
+     */
+    constexpr uintptr_t PickMenusCallSite              = 0x0070CEF1;
+    constexpr uintptr_t InterfacePickMenus             = 0x007126C0;
+    constexpr uintptr_t InterfaceMouseOverRenderedMenu = 0x170;
+    constexpr uintptr_t InterfacePipBoyMouseX          = 0x4AC;
+    constexpr uintptr_t InterfacePipBoyMouseY          = 0x4B0;
+    constexpr uintptr_t InterfaceRealScreenHeight      = 0x00706E20;
+    constexpr uint8_t   InterfaceRealScreenHeightPrologue[] = { 0x55, 0x8B, 0xEC, 0x51, 0xE8 };
+
+    /**
      * RadialTile's hit test (vtable 0x01095750, slot 5 = Tile::Unk_05,
      * __thiscall (float x, float y) in window pixels, returns bool, retn 8),
      * called by InterfaceManager::PickMenus (0x007126C0) for the tile under
