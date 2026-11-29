@@ -56,11 +56,6 @@ namespace dxvk {
     // Clip count logged when the player has no clip
     constexpr int32_t NoClip = -1;
 
-    // How far the reload animation turns a rack part that is a bolt
-    // action's bolt, lifted before it is pulled back, in radians (30
-    // degrees). A slide or a charging handle only slides.
-    constexpr float BoltTurn = 0.5236f;
-
     // Animation group StartAttack does not take for the jam's, so that it
     // plays no jam animation
     constexpr uint32_t NoAnimGroup = 0xFFFF;
@@ -657,7 +652,7 @@ namespace dxvk {
     m_lockedBack = input.rack && !looping && m_lastClip == 0 && !m_fillFrames;
 
     // A bolt action's bolt is worked by hand, never sent home by a button
-    bool bolt = input.animation && input.animation->hasRack && input.animation->rack.turn >= BoltTurn;
+    bool bolt = input.animation && input.animation->hasRack && vrIsBoltHandle(input.animation->rack.part.c_str());
 
     m_slideReleasable = m_lockedBack && m_pendingFill && m_magazine.state() == VrMagazineState::InWeapon
       && !m_rack.held() && !bolt;
