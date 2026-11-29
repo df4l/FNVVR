@@ -432,6 +432,7 @@ namespace dxvk {
     VrVector2 m_lootListImageSize;
     bool   m_promptShowsLootList = false;
     bool   m_loggedLootList      = false;
+    bool   m_wheelWaitsForStick  = false;
     bool   m_loggedWrist      = false;
     bool   m_loggedPrompt     = false;
     bool   m_loggedLeftPrompt = false;

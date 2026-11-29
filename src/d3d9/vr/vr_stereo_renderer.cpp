@@ -1676,13 +1676,21 @@ namespace dxvk {
 
     const VrVector2& stick = input.actions.turn;
 
+    // While Just Loot Menu's list is at the right hand, its stick scrolls
+    // the list. The wheel opens again once the stick was let go, so that
+    // scrolling down to the list's end does not open it.
+    if (m_promptShown && m_promptShowsLootList && m_promptAt == VrHand::Right)
+      m_wheelWaitsForStick = true;
+    else if (stick.y > -WheelOpenDeflection)
+      m_wheelWaitsForStick = false;
+
     VrQuickWheelInput wheel;
     wheel.head = tracked ? &m_headPose : nullptr;
     wheel.hand = tracked ? &right.gripPose : nullptr;
     wheel.manualReload = m_manualReload && m_manualReload->enabled();
     wheel.held = m_quickWheel->isOpen()
       ? std::sqrt(stick.x * stick.x + stick.y * stick.y) >= WheelKeepDeflection
-      : stick.y <= -WheelOpenDeflection;
+      : stick.y <= -WheelOpenDeflection && !m_wheelWaitsForStick;
 
     switch (m_quickWheel->update(wheel)) {
       case VrQuickWheelEvent::Opened:
@@ -3407,7 +3415,7 @@ namespace dxvk {
       return false;
 
     // Cut out within the HUD image
-    VrInterfaceRect source = pixelsToRect(interfaceToPixels(list, scale, desc));
+    VrInterfaceRect source = pixelsToRect(interfaceToPixels(vrComputeLootListCrop(list), scale, desc));
 
     if (source.isEmpty())
       return false;

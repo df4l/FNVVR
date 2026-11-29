@@ -169,6 +169,16 @@ namespace dxvk {
     const VrVector2&            minimum);
 
   /**
+   * \brief What to cut out of the HUD image for Just Loot Menu's list
+   *
+   * What the list is measured to draw, with the prompt's margin for the
+   * glyphs' edges and shadows.
+   *
+   * \param [in] measured What the list draws, in interface units
+   */
+  VrInterfaceRect vrComputeLootListCrop(const VrInterfaceRect& measured);
+
+  /**
    * \brief Places Just Loot Menu's list in the prompt panel's image
    *
    * The list is centred horizontally on the bottom of the image, so that

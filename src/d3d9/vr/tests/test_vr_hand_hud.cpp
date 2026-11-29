@@ -260,6 +260,17 @@ TEST_CASE(loot_list_rises_from_the_bottom_of_its_image) {
 }
 
 
+TEST_CASE(loot_list_crop_keeps_the_glyphs_edges) {
+  // The shadows of the texts on the list's right edge reach past it
+  VrInterfaceRect crop = vrComputeLootListCrop({ 752.0f, 376.0f, 1420.0f, 620.0f });
+  CHECK(crop.left   <  752.0f);
+  CHECK(crop.top    <  376.0f);
+  CHECK(crop.right  > 1420.0f);
+  CHECK(crop.bottom >  620.0f);
+  CHECK_NEAR(crop.width()  - 668.0f, crop.height() - 244.0f, 1e-3f);
+}
+
+
 TEST_CASE(wrist_stack_puts_the_action_points_below_the_health_bar) {
   VrInterfaceRect health = {   0.0f, 821.0f,  391.0f, 960.0f };
   VrInterfaceRect weapon = { 874.0f, 821.0f, 1280.0f, 960.0f };

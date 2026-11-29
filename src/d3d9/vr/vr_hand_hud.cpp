@@ -239,6 +239,15 @@ namespace dxvk {
   }
 
 
+  VrInterfaceRect vrComputeLootListCrop(const VrInterfaceRect& measured) {
+    return {
+      measured.left   - PromptContentMargin,
+      measured.top    - PromptContentMargin,
+      measured.right  + PromptContentMargin,
+      measured.bottom + PromptContentMargin };
+  }
+
+
   VrPromptImage vrComputeLootListImage(
     const VrInterfaceRect&      list,
     const VrVector2&            minimum) {
