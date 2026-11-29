@@ -150,6 +150,22 @@ namespace dxvk {
   }
 
 
+  uint32_t vrSweepSteps(
+    const VrSegment&            from,
+    const VrSegment&            to,
+          float                 maxStep,
+          uint32_t              maxSteps) {
+    maxSteps = std::max(maxSteps, 1u);
+
+    float travel = std::max(vrLength(to.a - from.a), vrLength(to.b - from.b));
+
+    if (!(maxStep > 0.0f) || !(travel / maxStep < float(maxSteps)))
+      return maxSteps;
+
+    return std::max(uint32_t(std::ceil(travel / maxStep)), 1u);
+  }
+
+
   VrSweepContact vrSweptSegmentContact(
     const VrSegment&            from,
     const VrSegment&            to,
@@ -173,6 +189,7 @@ namespace dxvk {
       contact.distance    = closest.distance;
       contact.fixedPoint  = lerp(fixed.a, fixed.b, closest.t);
       contact.movingPoint = lerp(moving.a, moving.b, closest.s);
+      contact.along       = closest.s;
       contact.motion      = lerp(to.a, to.b, closest.s) - lerp(from.a, from.b, closest.s);
     }
 

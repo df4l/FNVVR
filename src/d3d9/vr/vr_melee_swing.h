@@ -193,6 +193,8 @@ namespace dxvk {
       uintptr_t  bone  = 0;
       float      time  = 0.0f;
       float      distance = 0.0f;
+      /// Fraction of the blade that touched, 0 at the hand, 1 at the tip
+      float      along = 0.0f;
       VrBladeHit hit;
     };
 
