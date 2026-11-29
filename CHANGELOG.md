@@ -9,6 +9,10 @@
 - **Occlusion culling**: a rare crash after a long time in menus or loading screens (an answer read for an object already forgotten) can no longer happen.
 - **OpenXR log**: a call that keeps failing is logged three times, not on every frame.
 
+### Fixes (tester report, 2026-11-29)
+
+- **Long melee blades hit with their tip**: on a hard swing, the tip of a long blade such as the katana could pass through a limb between two tested positions while the middle of the blade or the part near the hand still hit. The blade is now tested finely enough along its whole swing.
+
 ## v1.1.0 (2026-11-26, since v1.0.0 `011a5e11`)
 
 ### Hands
