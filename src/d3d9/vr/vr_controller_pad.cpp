@@ -191,6 +191,20 @@ namespace dxvk {
   }
 
 
+  void vrApplyLootListScroll(
+          VrPadState&           pad,
+    const VrActionState&        actions,
+          VrHand                hand) {
+    const VrVector2& stick = hand == VrHand::Left ? actions.move : actions.turn;
+
+    if (std::abs(stick.y) >= NavigateThreshold && std::abs(stick.y) >= std::abs(stick.x))
+      pad.buttons |= stick.y > 0.0f ? VrGamepadButton::DpadUp : VrGamepadButton::DpadDown;
+
+    if (hand == VrHand::Left)
+      pad.thumbLeftY = 0;
+  }
+
+
   void vrApplyMinigamePad(VrPadState& pad, const VrMinigamePad& minigame) {
     if (minigame.noShoulders)
       pad.buttons &= ~uint16_t(VrGamepadButton::LeftShoulder | VrGamepadButton::RightShoulder);

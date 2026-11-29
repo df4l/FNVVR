@@ -236,3 +236,33 @@ TEST_CASE(minigame_controls_change_the_gamepad) {
   CHECK(pad.leftTrigger == 0);
   CHECK(pad.rightTrigger == 0xFF);
 }
+
+
+TEST_CASE(loot_list_scrolls_with_the_stick_of_its_hand) {
+  VrActionState actions;
+  actions.move = { 0.1f, 0.9f };
+  actions.turn = { 0.2f, -0.7f };
+
+  // At the right hand: the right stick scrolls, the left one still moves
+  VrPadState pad = vrComputePadState(actions, VrInputContext::Game, nullptr);
+  vrApplyLootListScroll(pad, actions, VrHand::Right);
+  CHECK(pad.buttons == VrGamepadButton::DpadDown);
+  CHECK(pad.thumbLeftY > 0);
+
+  // At the left hand: the left stick scrolls and no longer moves forwards
+  pad = vrComputePadState(actions, VrInputContext::Game, nullptr);
+  vrApplyLootListScroll(pad, actions, VrHand::Left);
+  CHECK(pad.buttons == VrGamepadButton::DpadUp);
+  CHECK(pad.thumbLeftY == 0);
+  CHECK(pad.thumbLeftX > 0);
+
+  // A stick pushed mostly sideways or barely tilted does not scroll
+  actions.turn = { 0.8f, 0.6f };
+  pad = VrPadState();
+  vrApplyLootListScroll(pad, actions, VrHand::Right);
+  CHECK(pad.buttons == 0);
+
+  actions.turn = { 0.0f, 0.3f };
+  vrApplyLootListScroll(pad, actions, VrHand::Right);
+  CHECK(pad.buttons == 0);
+}

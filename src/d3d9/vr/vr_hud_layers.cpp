@@ -25,6 +25,10 @@ namespace dxvk {
     /// centre, and the head panel shows the whole HUD image.
     constexpr const char* YuiTiles[] = { "JDC", "JHM", "JHI", "JVO" };
 
+    /// Just Loot Menu's list, which UI Organizer adds to the HUD's tile
+    /// (yUI's Loot Menu uses the same name)
+    constexpr const char* LootListTile = "JLM";
+
     template<typename T>
     T readField(uintptr_t base, uintptr_t offset) {
       return *reinterpret_cast<const T*>(base + offset);
@@ -132,9 +136,11 @@ namespace dxvk {
       && VrGameMemory::matches(VrGame::TileGetValue,
         VrGame::TileGetValuePrologue, sizeof(VrGame::TileGetValuePrologue));
 
-    m_yuiLoaded = m_menusFound && GetModuleHandleW(L"yUI.dll")
+    m_childByNameFound = m_menusFound
       && VrGameMemory::matches(VrGame::TileGetChildByName,
         VrGame::TileGetChildByNamePrologue, sizeof(VrGame::TileGetChildByNamePrologue));
+
+    m_yuiLoaded = m_childByNameFound && GetModuleHandleW(L"yUI.dll");
 
     return m_available;
   }
@@ -196,7 +202,26 @@ namespace dxvk {
   }
 
 
-  bool VrHudLayers::isolate(const uintptr_t* keep, size_t count) {
+  bool VrHudLayers::lootListContent(VrInterfaceRect& rect) const {
+    uintptr_t tile = m_contentFound ? hudChild(LootListTile) : 0;
+
+    if (!tile)
+      return false;
+
+    auto lock = reinterpret_cast<LPCRITICAL_SECTION>(VrGame::TileUpdateLock);
+    EnterCriticalSection(lock);
+
+    // Its parent, the HUD menu's tile, is at the origin
+    uint32_t visited = 0;
+    rect = VrInterfaceRect();
+    addTileContent(tile, VrVector2 { 0.0f, 0.0f }, 0, visited, rect);
+
+    LeaveCriticalSection(lock);
+    return !rect.isEmpty();
+  }
+
+
+  bool VrHudLayers::isolate(const uintptr_t* keep, size_t count, bool keepLootList) {
     restore();
 
     if (!m_available)
@@ -213,20 +238,19 @@ namespace dxvk {
     }
 
     if (m_yuiLoaded) {
-      uintptr_t tiles   = readField<uintptr_t>(VrGame::MenuTiles, 0);
-      uintptr_t hudTile = tiles
-        ? readField<uintptr_t>(tiles, (VrGame::HudMenuId - VrGame::FirstMenuId) * sizeof(uintptr_t)) : 0;
-
-      for (uint32_t i = 0; hudTile && i < std::size(YuiTiles); i++)
-        cullTile(reinterpret_cast<TileGetChildFn>(VrGame::TileGetChildByName)(hudTile, YuiTiles[i]));
+      for (uint32_t i = 0; i < std::size(YuiTiles); i++)
+        cullTile(hudChild(YuiTiles[i]));
     }
+
+    if (!keepLootList)
+      cullTile(hudChild(LootListTile));
 
     return true;
   }
 
 
-  bool VrHudLayers::isolateFromMenus(const uintptr_t* keep, size_t count) {
-    if (!m_menusFound || !isolate(keep, count))
+  bool VrHudLayers::isolateFromMenus(const uintptr_t* keep, size_t count, bool keepLootList) {
+    if (!m_menusFound || !isolate(keep, count, keepLootList))
       return false;
 
     uintptr_t tiles = readField<uintptr_t>(VrGame::MenuTiles, 0);
@@ -267,6 +291,18 @@ namespace dxvk {
     }
 
     return false;
+  }
+
+
+  uintptr_t VrHudLayers::hudChild(const char* name) const {
+    if (!m_childByNameFound)
+      return 0;
+
+    uintptr_t tiles   = readField<uintptr_t>(VrGame::MenuTiles, 0);
+    uintptr_t hudTile = tiles
+      ? readField<uintptr_t>(tiles, (VrGame::HudMenuId - VrGame::FirstMenuId) * sizeof(uintptr_t)) : 0;
+
+    return hudTile ? reinterpret_cast<TileGetChildFn>(VrGame::TileGetChildByName)(hudTile, name) : 0;
   }
 
 

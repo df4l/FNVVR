@@ -230,6 +230,17 @@ namespace dxvk {
     }
 
     /**
+     * \brief Makes a hand's stick scroll Just Loot Menu's list
+     *
+     * \param [in] shown Whether the list is shown at the prompt's hand
+     * \param [in] hand The prompt's hand, see vrApplyLootListScroll
+     */
+    void setLootListAt(bool shown, VrHand hand) {
+      m_lootListShown = shown;
+      m_lootListHand  = hand;
+    }
+
+    /**
      * \brief Makes the right grip switch the Pip-Boy light
      *
      * \param [in] holdTime How long the game's Pip-Boy control is held to
@@ -390,6 +401,8 @@ namespace dxvk {
     bool                        m_swingsWithHand = false;
     bool                        m_handsFree      = false;
     bool                        m_rightStickTaken = false;
+    bool                        m_lootListShown   = false;
+    VrHand                      m_lootListHand    = VrHand::Right;
     bool                        m_moveHeld        = false;
     VrMinigamePad               m_minigamePad;
     const VrPanelPlacement*     m_pointerSurface = nullptr;
