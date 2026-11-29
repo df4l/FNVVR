@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Mod compatibility
+
+- **Items consumed by hand with Engine Optimizations**: with Engine Optimizations installed (often alongside lStewieAl's Tweaks), aid items from the quick wheel were used at once instead of playing the hand animation. They now play it.
+
 ## v1.2.0 (2026-11-29, since v1.1.0 `afeeaa18`)
 
 ### Pip-Boy
