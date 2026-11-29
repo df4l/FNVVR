@@ -136,9 +136,32 @@ namespace dxvk {
     VrVector3 fixedPoint;
     /// Point of the moving segment closest to the fixed one there
     VrVector3 movingPoint;
+    /// Fraction along the moving segment of that point, 0 at \c a, 1 at \c b
+    float     along = 0.0f;
     /// How far that point of the moving segment goes over the whole sweep
     VrVector3 motion;
   };
+
+  /**
+   * \brief Number of positions a moving segment is compared at in a sweep
+   *
+   * Enough positions that no point of the segment moves more than \c maxStep
+   * from one to the next. Its ends go in straight lines, so no point moves
+   * further than the faster end: the tip of a long blade, swung fast, cannot
+   * pass through a thin bone between two positions while the slower part near
+   * the hand is caught (findings/melee.md §18).
+   *
+   * \param [in] from Segment at the start of the sweep
+   * \param [in] to Segment at the end of the sweep
+   * \param [in] maxStep Longest move of any point between two positions
+   * \param [in] maxSteps Most positions, to bound the cost of a jump
+   * \returns At least 1 and at most \c maxSteps
+   */
+  uint32_t vrSweepSteps(
+    const VrSegment&            from,
+    const VrSegment&            to,
+          float                 maxStep,
+          uint32_t              maxSteps);
 
   /**
    * \brief Finds where a moving segment first comes within a distance of a fixed one
@@ -146,8 +169,8 @@ namespace dxvk {
    * The moving segment's ends go in straight lines from \c from to \c to, and
    * it is compared with \c fixed at \c steps evenly spaced positions after
    * \c from, \c to included, so that a fast swing cannot pass through a
-   * thin bone between two frames. The first position within \c radius is
-   * the contact.
+   * thin bone between two frames (see vrSweepSteps). The first position
+   * within \c radius is the contact.
    */
   VrSweepContact vrSweptSegmentContact(
     const VrSegment&            from,

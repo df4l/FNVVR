@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -44,11 +45,15 @@ namespace dxvk {
     using GetLimbDamageMultFn = float (__fastcall*)(uintptr_t weapon, void* unused);
     using SetBonusMultFn      = void (__fastcall*)(uintptr_t hitData, void* unused, float mult);
 
-    // Positions the blade passes through between two frames
-    constexpr uint32_t SweepSteps = 4;
-
     // Radius of the capsule around each bone, about a limb's
     constexpr float BoneRadius = 0.10f * VrGameUnitsPerMetre;
+
+    // Between two frames, no point of the blade moves more than half a
+    // capsule's radius from one tested position to the next, so that the
+    // tip of a long blade cannot pass through a limb unseen; a jump of more
+    // than 64 positions (about 2 m) is tested coarser
+    constexpr float    MaxSweepStep  = 0.5f * BoneRadius;
+    constexpr uint32_t MaxSweepSteps = 64;
 
     // Bones further apart are not a limb, and an actor further than this
     // from the blade cannot be reached, in game units
@@ -448,6 +453,7 @@ namespace dxvk {
       return false;
 
     bool found = false;
+    uint32_t steps = vrSweepSteps(from, to, MaxSweepStep, MaxSweepSteps);
 
     // The bone the blade reaches first in the sweep, the nearest one if
     // several are reached at once
@@ -459,7 +465,7 @@ namespace dxvk {
       if (vrLength(bone.b - bone.a) > MaxBoneLength)
         return false;
 
-      VrSweepContact sweep = vrSweptSegmentContact(from, to, bone, SweepSteps, BoneRadius);
+      VrSweepContact sweep = vrSweptSegmentContact(from, to, bone, steps, BoneRadius);
 
       if (!sweep.touches)
         return false;
@@ -473,6 +479,7 @@ namespace dxvk {
       contact.bone     = parent;
       contact.time     = sweep.time;
       contact.distance = sweep.distance;
+      contact.along    = sweep.along;
       contact.hit      = vrComputeBladeHit(sweep, BoneRadius);
       found = true;
       return false;
@@ -584,7 +591,9 @@ namespace dxvk {
     float baseHealth = virtualFunction<GetAvFloatFn>(values, VrGame::AvOwnerBaseFloatSlot)(values, nullptr, VrGame::AvHealth);
 
     std::string limb = m_dealt.limbSet
-      ? str::format("the ", m_dealt.limb, " at bone ", nodeName(m_contact.bone), ", limb damage ", m_dealt.limbDamage)
+      ? str::format("the ", m_dealt.limb, " at bone ", nodeName(m_contact.bone),
+          " with the blade at ", int32_t(std::lround(m_contact.along * 100.0f)), " % from the hand to the tip",
+          ", limb damage ", m_dealt.limbDamage)
       : std::string("a limb the game picked along the view");
 
     std::string damage = m_dealt.seen
