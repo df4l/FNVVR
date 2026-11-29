@@ -134,7 +134,7 @@ namespace dxvk {
      * does; the list is on the hand, its place on the screen is not seen.
      *
      * \returns \c true if the list was moved, \c false if it was already
-     *    centred or is not Just Loot Menu's
+     *    centred or the list does not exist
      */
     bool centreLootList();
 

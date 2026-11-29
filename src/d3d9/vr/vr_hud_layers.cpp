@@ -28,14 +28,12 @@ namespace dxvk {
     constexpr const char* YuiTiles[] = { "JDC", "JHM", "JHI", "JVO" };
 
     /// Just Loot Menu's list, which UI Organizer adds to the HUD's tile
-    /// (yUI's Loot Menu uses the same name)
     constexpr const char* LootListTile = "JLM";
 
-    /// Traits of Just Loot Menu's tile (menus/prefabs/JLM/JLM.xml): one only
-    /// it has, and the two its x is computed from. With justify 1 the list
+    /// Traits of Just Loot Menu's tile (menus/prefabs/JLM/JLM.xml) its x is
+    /// computed from. With justify 1 the list
     /// is centred on the offset's fraction of the screen's width. Its
     /// script sets them from its settings when they change or a game loads.
-    constexpr const char* LootListMarkTrait    = "_JLMExists";
     constexpr const char* LootListJustifyTrait = "_JLMJustifyX";
     constexpr const char* LootListOffsetTrait  = "_JLMOffsetX";
     constexpr float       LootListCentred      = 1.0f;
@@ -246,17 +244,13 @@ namespace dxvk {
       return false;
 
     auto addTrait = reinterpret_cast<AddUserTraitFn>(VrGame::AddUserTrait);
-    auto getValue = reinterpret_cast<TileGetValueFn>(VrGame::TileGetValue);
     auto getFloat = reinterpret_cast<TileGetFloatFn>(VrGame::TileGetFloat);
     auto setFloat = reinterpret_cast<TileSetFloatFn>(VrGame::TileSetFloat);
 
-    int32_t mark    = addTrait(LootListMarkTrait, -1);
     int32_t justify = addTrait(LootListJustifyTrait, -1);
     int32_t offset  = addTrait(LootListOffsetTrait, -1);
 
-    // yUI's Loot Menu, which has the same name, is left alone
-    if (mark == INT32_MIN || justify == INT32_MIN || offset == INT32_MIN
-     || !getValue(tile, uint32_t(mark)))
+    if (justify == INT32_MIN || offset == INT32_MIN)
       return false;
 
     if (getFloat(tile, uint32_t(justify)) == LootListCentred
