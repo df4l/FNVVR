@@ -167,7 +167,7 @@ namespace dxvk {
           VrGame::DataHandlerGetCompiledFilePrologue, sizeof(VrGame::DataHandlerGetCompiledFilePrologue))
      || !VrGameMemory::matches(VrGame::EffectItemListCanBePoison,
           VrGame::EffectItemListCanBePoisonPrologue, sizeof(VrGame::EffectItemListCanBePoisonPrologue))
-     || !VrGameMemory::matches(VrGame::NiPointerAssign,
+     || !VrGameMemory::matchesUnlessRewritten(VrGame::NiPointerAssign,
           VrGame::NiPointerAssignPrologue, sizeof(VrGame::NiPointerAssignPrologue))
      || !VrGameMemory::matches(VrGame::ShowHudMessage,
           VrGame::ShowHudMessagePrologue, sizeof(VrGame::ShowHudMessagePrologue))) {
