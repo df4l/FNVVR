@@ -17,11 +17,15 @@ namespace dxvk {
    * controllers over its result, so JIP saw the real pad, and scripts
    * reading the gamepad saw nothing in VR.
    *
-   * This puts the controllers below JIP instead: the XInput function its
-   * hook calls is swapped for one of ours, so the game and JIP both see the
-   * controllers, with JIP's changes on top. Without JIP, or with a hook
-   * that does not have the expected code, nothing is changed.
-   * See findings/nvse-compat.md §5.1.
+   * This puts the controllers below JIP instead: the pointer through which
+   * JIP's hook calls XInput is swapped for one of our functions, so the game
+   * and JIP both see the controllers, with JIP's changes on top. The
+   * pointer is found without reading JIP's code, so that it does not depend
+   * on JIP's version: it is the one slot of the data of the module the
+   * thunk jumps into that holds XInput's export (only reachable by ordinal,
+   * so the module must keep it). Another module that takes the thunk the
+   * same way is handled alike. With no such module, or none or several
+   * such slots, nothing is changed. See findings/nvse-compat.md §5.28.
    *
    * Only used on the game's main thread.
    */
@@ -38,14 +42,21 @@ namespace dxvk {
      * every poll: JIP takes the thunk late in the game's start. Once
      * another module holds it, the result is final.
      *
-     * \param [in] provider Called by JIP's hook in place of XInput, with
-     *    the game's polling buffer
+     * \param [in] provider Called by the holder's hook in place of XInput
      * \returns \c true once JIP reads the gamepad from \c provider
      */
     static bool attach(GetStateFn provider);
 
     /**
-     * \brief The XInput function JIP LN called before \ref attach
+     * \brief Gives the holder its pointer to XInput back, for good
+     *
+     * For a holder whose hook turns out not to read the gamepad through
+     * the pointer \ref attach found.
+     */
+    static void detach();
+
+    /**
+     * \brief The XInput function the holder called before \ref attach
      *
      * Only valid once \ref attach returned \c true.
      */

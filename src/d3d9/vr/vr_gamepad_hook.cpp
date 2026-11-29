@@ -166,8 +166,11 @@ namespace dxvk {
       return ERROR_SUCCESS;
     }
 
+    uint32_t g_callsBelowJip = 0;
+
     // Called by JIP LN's hook in place of XInput, for the polling buffer
     DWORD WINAPI getStateBelowJip(DWORD index, XINPUT_STATE* state) {
+      g_callsBelowJip++;
       return reportState(index, state, VrJipGamepad::original()(index, state));
     }
 
@@ -180,7 +183,17 @@ namespace dxvk {
       if (!g_belowJip)
         g_belowJip = VrJipGamepad::attach(&getStateBelowJip);
 
-      DWORD result = g_originalGetState(index, state);
+      uint32_t calls  = g_callsBelowJip;
+      DWORD    result = g_originalGetState(index, state);
+
+      // The poll must reach getStateBelowJip; if the pointer found is not
+      // the one the hook reads XInput with, report over its result again
+      if (g_belowJip && state == reinterpret_cast<XINPUT_STATE*>(VrGame::XInputPollState) && calls == g_callsBelowJip) {
+        Logger::warn("VR: The game's gamepad poll did not reach the VR controllers below the XInputGetState thunk's holder, they are reported over it again");
+        VrJipGamepad::detach();
+        g_belowJip = false;
+      }
+
       return g_belowJip ? result : reportState(index, state, result);
     }
 
