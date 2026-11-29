@@ -2044,6 +2044,89 @@ namespace dxvk {
     constexpr uint8_t   PickAspectInstruction[]    = { 0xDC, 0x0D, 0x28, 0x81, 0x07, 0x01 };
 
     /**
+     * The Pip-Boy's mouse pick, see findings/pipboy.md §9. RenderPipBoy
+     * calls FOPipboyManager::CheckOrangeButtonsClicked (__thiscall: pressed,
+     * released, float* x, float* y, uint32_t* tab; returns whether the
+     * screen was hit) at PipBoyButtonsPickCallSite, after its update of the
+     * first-person model, then hands the results to
+     * InterfaceManager::SetQueuedPipboyTab (bOverPipBoyScreen,
+     * fPipBoyMouseX/Y, iPipboyMenuToSet), which InterfaceManager::Idle uses
+     * on its next update. The function casts NiCamera::WindowPointToRay
+     * (__thiscall: x, y, NiPoint3* origin, NiPoint3* direction, target)
+     * through the cursor at the two PipBoyScreenRayCallSites, picks the
+     * screen (texture point) with the first and the three tab buttons (a
+     * press, then a release on the same one, gives the tab) with the second.
+     * The screen is FORenderedMenu +0x04 (NiTriShape), the buttons
+     * FOPipboyManager +0xE8 (three NiTriStrips*). Checked in ida-gog.
+     */
+    constexpr uintptr_t PipBoyButtonsPickCallSite   = 0x008763EA;
+    constexpr uintptr_t CheckPipBoyButtons          = 0x007F8720;
+    constexpr uintptr_t PipBoyScreenRayCallSites[]  = { 0x007F8876, 0x007F89BD };
+    constexpr uintptr_t CameraWindowPointToRay      = 0x00A71080;
+    constexpr uintptr_t RenderedMenuScreen          = 0x04;
+    constexpr uintptr_t PipBoyTabButtons            = 0xE8;
+    constexpr uint32_t  PipBoyTabButtonCount        = 3;
+
+    /**
+     * The screen is whatever NiGeometry FOPipboyManager::InitModels
+     * (0x007F8BA0) finds under "pipboyscreen" (DynamicCast to NiGeometry,
+     * NiTriStrips in the vanilla model): its NiGeometryData, told by its
+     * RTTI (ms_RTTI named in ida-gog), gives the texture coordinates
+     * (NiPoint2*, m_pkTexture) beside the vertices. The game picks it with
+     * texture coordinates, so its vertex data is kept on the CPU.
+     */
+    constexpr uintptr_t NiGeometryDataRtti          = 0x011F4884;
+    constexpr uintptr_t GeometryDataTexCoords       = 0x2C;
+
+    /**
+     * The Pip-Boy's map, dragged and zoomed by the finger, see
+     * findings/pipboy.md §9.2. MapMenu is menu 0x3FF (MapMenu::DoGamepad
+     * checks it with IsTopMenu), its instance MapMenu::pMe; uiCurrentPage
+     * +0x80 is 32 on the local map and 33 on the world map, pMapTile +0x84
+     * the map image's tile. The gamepad's stick drags the map in
+     * MapMenu::DoGamepad (0x00799790): Tile::Set (TileSetFloat) of
+     * DragStartX/Y to 1, then Tile::Poke (set, then set to 0) of
+     * DragDeltaX/Y by the move in menu units, which the map's x and y add
+     * (menus/main/map_menu.xml); DragStartX/Y back to -1 once it stops.
+     * MapMenu::ZoomMap (__thiscall: bool in, float factor) zooms, by 1.1 per
+     * wheel notch (MapMenu::DoWheelMove 0x0079C530).
+     * InterfaceManager::GetPipboyMouseX/Y (__thiscall, return a double) give
+     * the point of the Pip-Boy's pick in menu units. ida-gog.
+     */
+    constexpr uint32_t  MapMenuId                = 0x3FF;
+    constexpr uintptr_t MapMenuInstance          = 0x011DA368;
+    constexpr uintptr_t MapMenuPage              = 0x80;
+    constexpr uintptr_t MapMenuMapTile           = 0x84;
+    constexpr uint32_t  MapMenuLocalMapPage      = 32;
+    constexpr uint32_t  MapMenuWorldMapPage      = 33;
+    constexpr uint32_t  TileDragStartX           = 0xFEA;
+    constexpr uint32_t  TileDragStartY           = 0xFEB;
+    constexpr uint32_t  TileDragDeltaX           = 0xFEE;
+    constexpr uint32_t  TileDragDeltaY           = 0xFEF;
+    constexpr uintptr_t MapMenuZoom              = 0x0079C5A0;
+    constexpr uint8_t   MapMenuZoomPrologue[]    = { 0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x48, 0x01, 0x00, 0x00, 0x56, 0x89, 0x4D };
+    constexpr float     MapMenuWheelZoom         = 1.1f;
+    constexpr uintptr_t PipBoyMouseX             = 0x007697F0;
+    constexpr uintptr_t PipBoyMouseY             = 0x007983C0;
+
+    /**
+     * The highlight of the tile under the mouse, see findings/pipboy.md
+     * §9.3. InterfaceManager::Idle (0x0070C4A0) sets the mouseover trait
+     * (0xFC3, Tile::Set at 0x0070D46B) of the tile PickMenus returns and
+     * keeps it in pOverTileTarget (+0xCC) and its menu in pOverTileMenu
+     * (+0xD0); pMouseOverTarget (+0xBC) is the focus, which the gamepad
+     * moves with SetCurrentFocusTarget (0x00715860, clears the hovered
+     * tile's trait). In mouse mode it clears the trait only when another
+     * pick differs, and picks only while the cursor moves: a cursor left
+     * still keeps the last tile lit (super_text_box.xml draws its box
+     * while mouseover is 1). Tile deletion nulls +0xCC/+0xD0
+     * (Interface::TileIsBeingDeleted 0x00706C20). ida-gog.
+     */
+    constexpr uintptr_t InterfaceOverMenu        = 0xD0;
+    constexpr uint32_t  TileMouseover            = 0xFC3;
+    constexpr uint8_t   PipBoyMousePrologue[]    = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x14, 0x89, 0x4D, 0xFC, 0x8B, 0x45, 0xFC };
+
+    /**
      * Calls of TESRenderer::GetScreenWidth (GameScreenWidth) where the game
      * derives a shape from the window, for a 4:3 or wider window. ida-gog.
      * - ScreenShot::TakeSaveGameScreenShot (0x00878F60, every save through

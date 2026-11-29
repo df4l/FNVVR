@@ -23,6 +23,10 @@ namespace dxvk {
 
     VrPointerState g_state;
 
+    /// Whether the pointer pressed the right button, which only the touch
+    /// of the Pip-Boy does: otherwise the button is left to the mouse
+    bool g_rightButtonDown = false;
+
     uintptr_t g_pluginMouseWheel = 0;
 
     /// What the poll call reached before us, the game's function or a plugin's hook
@@ -50,6 +54,13 @@ namespace dxvk {
           field<int32_t>(input, VrGame::InputMouseWheel) = 0;
           field<uint8_t>(input, VrGame::InputMouseButtons + left)       = 0;
           field<uint8_t>(input, VrGame::InputMouseButtonsBefore + left) = 0;
+
+          if (g_rightButtonDown) {
+            field<uint8_t>(input, VrGame::InputMouseButtons + 1 - left)       = 0;
+            field<uint8_t>(input, VrGame::InputMouseButtonsBefore + 1 - left) = 0;
+            g_rightButtonDown = false;
+          }
+
           g_lastButton = 0;
           g_wrote      = false;
         }
@@ -70,6 +81,15 @@ namespace dxvk {
       field<uint8_t>(input, VrGame::InputMouseButtons + left)       = button;
       g_lastButton = button;
       g_wrote      = true;
+
+      // The right button only while the touch of the Pip-Boy holds it, and
+      // once more to let it go, with its state before as for the left one
+      if (g_state.rightButton || g_rightButtonDown) {
+        field<uint8_t>(input, VrGame::InputMouseButtonsBefore + 1 - left) = g_rightButtonDown ? ButtonDown : 0;
+        field<uint8_t>(input, VrGame::InputMouseButtons + 1 - left)       = g_state.rightButton ? ButtonDown : 0;
+      }
+
+      g_rightButtonDown = g_state.rightButton;
     }
 
     void __fastcall updateCursorHook(void* interfaceManager, void* unused) {
