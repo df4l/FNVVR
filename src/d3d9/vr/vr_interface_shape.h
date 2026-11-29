@@ -40,6 +40,20 @@ namespace dxvk {
      */
     static bool install();
 
+    /**
+     * \brief Fixes the clip test of the tiles picked on rendered menus
+     *
+     * With the cursor over a rendered menu (the Pip-Boy, a terminal), the
+     * game tests a picked tile's scissor rectangle, already in window
+     * pixels, after scaling it by the window's width over 1280: on any other
+     * width, list lines scrolled out of their list box are picked through
+     * the tiles under them. The rectangle is tested as it is. Independent of
+     * the interface's shape, at any resolution.
+     *
+     * \returns \c true if the test was fixed
+     */
+    static bool fixRenderedMenuClipTest();
+
   };
 
 }

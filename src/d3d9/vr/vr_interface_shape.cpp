@@ -89,6 +89,13 @@ namespace dxvk {
       return double(layoutScreenWidth());
     }
 
+    // Interface::GetRealScreenWidth in PickMenus' clip test of rendered
+    // menus: the width it is divided by, so the scissor rectangle, already
+    // in window pixels, is tested as it is
+    double __cdecl clipTestScreenWidth() {
+      return FadeOutWidth;
+    }
+
     // RadialTile's hit test (the companion wheel's slices): the game scales
     // the cursor's height by the widths' ratio, so it is given a height
     // that lands at the right interface unit on a stretched interface
@@ -177,6 +184,19 @@ namespace dxvk {
       return replaced;
     }
 
+  }
+
+
+  bool VrInterfaceShape::fixRenderedMenuClipTest() {
+    // Another module that took the call keeps it
+    if (!VrGameMemory::redirectCall(VrGame::PickMenusClipScaleCallSite, VrGame::InterfaceRealScreenWidth,
+        reinterpret_cast<const void*>(&clipTestScreenWidth))) {
+      Logger::warn("VR: The clip test of the rendered menus' picks was not found, hidden list lines may be picked");
+      return false;
+    }
+
+    Logger::info("VR: The rendered menus' picks test their tiles' clip rectangles in window pixels");
+    return true;
   }
 
 
