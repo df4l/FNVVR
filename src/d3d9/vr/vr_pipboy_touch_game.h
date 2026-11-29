@@ -30,6 +30,12 @@ namespace dxvk {
    * On the map, the finger drags and zooms it as the gamepad's sticks do
    * (updateMap).
    *
+   * The menus' buttons are drawn for a mouse: the inventory's sub-tabs are
+   * about 4 mm high on the glass, less than a finger's pad. Where the
+   * finger is over nothing that can be clicked, the interface's pick is
+   * made again around it, out to \ref TouchSlop, and takes the nearest
+   * tile that can, as a phone does with small buttons.
+   *
    * Once the finger leaves the screen, the highlight of the last line or
    * tab it hovered is taken off, which the interface only does when the
    * mouse moves on (clearHover).
@@ -54,6 +60,12 @@ namespace dxvk {
     constexpr static float RestMargin  = 0.03f;
     /// A hand deeper behind the screen is let through, in metres
     constexpr static float RestDepth   = 0.3f;
+    /// A tile that can be clicked is looked for this far around the
+    /// finger, in metres on the glass
+    constexpr static float TouchSlop   = 0.006f;
+    /// ... in this many rings of \ref TouchSlopDirections points
+    constexpr static uint32_t TouchSlopRings      = 3;
+    constexpr static uint32_t TouchSlopDirections = 8;
 
     ~VrPipBoyTouchGame();
 
@@ -170,6 +182,12 @@ namespace dxvk {
     bool               m_hoverCalls = false;
     bool               m_loggedHover = false;
 
+    // The interface's pick is made again around the finger; texture units
+    // per metre along the glass, from the last measure
+    bool               m_slopCalls = false;
+    VrVector2          m_uvPerMetre;
+    bool               m_loggedSlop = false;
+
     VrPipBoyTouchPoint m_point;
     bool               m_hasPoint = false;
     VrPipBoyTouchPoint m_framePoint;
@@ -207,6 +225,13 @@ namespace dxvk {
             float*                x,
             float*                y,
             uint32_t*             tab);
+
+    void* pickAround(void* interfaceManager, bool exactTarget);
+
+    static void* __fastcall pickMenusHook(
+            void*                 interfaceManager,
+            void*                 unused,
+            bool                  exactTarget);
 
     static bool __fastcall rayHook(
             void*                 camera,

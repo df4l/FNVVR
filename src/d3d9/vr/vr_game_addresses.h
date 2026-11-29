@@ -2178,6 +2178,42 @@ namespace dxvk {
     constexpr uintptr_t LoadingMenuScreenWidthCallSite = 0x0078965F;
 
     /**
+     * Call of Interface::GetRealScreenWidth in InterfaceManager::PickMenus
+     * (0x007126C0), followed by `call retn1280.0` (0x00706E80) and fdivr:
+     * with the cursor over a rendered menu (bUsePipboyMode and
+     * bMouseOverRenderedMenu), the clip test of a picked tile with `clips`
+     * multiplies its scissor rectangle (TileShaderProperty::kScissorRect,
+     * already in window pixels: Tile::UpdateTile 0x00A04640 scales it by the
+     * real screen over the interface size, as Menu::bForceFadeOut is never
+     * set) by this width over 1280, then tests fPipBoyMouseX/Y (window
+     * pixels) against it. Right only on a 1280-wide window: wider, the
+     * rectangle grows from the window's corner and list lines scrolled out
+     * of their list box (still visible tiles, clipped by the scissor, depth 3
+     * so first in the sorted pick) are picked through the tiles under them,
+     * e.g. the Pip-Boy inventory's tabline under the list. ida-gog.
+     */
+    constexpr uintptr_t PickMenusClipScaleCallSite     = 0x00712BA3;
+
+    /**
+     * InterfaceManager::PickMenus (__thiscall, bool abExactTargetOnly,
+     * returns the Tile under the mouse that has the target trait, or null),
+     * called once per InterfaceManager::Idle (0x0070C4A0) while the mouse
+     * moves. With bUsePipboyMode and bMouseOverRenderedMenu (+0x170) it
+     * picks at fPipBoyMouseX/Y (+0x4AC/+0x4B0, the rendered menu's window
+     * pixels: u * height * 4/3, v * height, see RenderedMenuPickAspectSite)
+     * instead of the cursor. InterfaceRealScreenHeight
+     * (InterfaceManager::GetRealScreenHeight, __cdecl, returns a float in
+     * st0) is the height those pixels use. ida-gog.
+     */
+    constexpr uintptr_t PickMenusCallSite              = 0x0070CEF1;
+    constexpr uintptr_t InterfacePickMenus             = 0x007126C0;
+    constexpr uintptr_t InterfaceMouseOverRenderedMenu = 0x170;
+    constexpr uintptr_t InterfacePipBoyMouseX          = 0x4AC;
+    constexpr uintptr_t InterfacePipBoyMouseY          = 0x4B0;
+    constexpr uintptr_t InterfaceRealScreenHeight      = 0x00706E20;
+    constexpr uint8_t   InterfaceRealScreenHeightPrologue[] = { 0x55, 0x8B, 0xEC, 0x51, 0xE8 };
+
+    /**
      * RadialTile's hit test (vtable 0x01095750, slot 5 = Tile::Unk_05,
      * __thiscall (float x, float y) in window pixels, returns bool, retn 8),
      * called by InterfaceManager::PickMenus (0x007126C0) for the tile under
