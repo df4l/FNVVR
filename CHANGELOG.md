@@ -6,6 +6,10 @@
 
 - **Touchable Pip-Boy**: the right index finger works the Pip-Boy's screen and rests on its glass. Tap to select, slide to scroll, touch the Stats / Items / Data buttons and the sub-tabs to change page. Hold the finger still on an item to drop it; on the maps, slide to move the map, tap twice then slide to zoom, hold to place your marker. A controller button acts on the item under the finger, and the stick or the A/B buttons take over as before. `d3d9.vrPipBoyTouch = False` turns it off.
 
+### Mod compatibility
+
+- **Just Loot Menu** (issue #20, optional; without it nothing changes): point a hand at a container or a corpse and its list appears above that hand. That hand's stick scrolls it, A (right hand) or X (left hand) takes the selected item. Mods that read the gamepad through JIP LN's commands now see the VR controllers.
+
 ### Fixes (reported by joschi127, issue #18)
 
 - **Laser clicks without a mouse**: with no mouse connected when the game started, the laser could point at menus but its clicks did nothing on list rows and other entries that act on release. Fix by joschi127.
