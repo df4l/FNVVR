@@ -32,6 +32,11 @@ namespace dxvk {
   }
 
 
+  bool VrActivateTarget::exists() const {
+    return m_available && reinterpret_cast<GetActivateRefFn>(VrGame::GetActivateRef)() != 0;
+  }
+
+
   bool VrActivateTarget::find(VrVector3& position) const {
     if (!m_available)
       return false;

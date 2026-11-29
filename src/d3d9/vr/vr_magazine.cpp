@@ -38,6 +38,9 @@ namespace dxvk {
 
     const char* const RackWords[] = { "slide", "bolt", "charginghandle", "lever", "bar" };
 
+    // The rack parts of the bolt actions
+    const char* const BoltHandles[] = { "hrbolt", "vrbolt", "srlever", "turnlever" };
+
     // Barrels, and parts next to the rack part
     const char* const NotRackWords[] = { "barrel", "lock", "pin", "release", "trigger" };
 
@@ -93,6 +96,18 @@ namespace dxvk {
       return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
     }
 
+  }
+
+
+  bool vrIsBoltHandle(const char* name) {
+    std::string part = partName(name);
+
+    for (const char* handle : BoltHandles) {
+      if (part == handle)
+        return true;
+    }
+
+    return false;
   }
 
 

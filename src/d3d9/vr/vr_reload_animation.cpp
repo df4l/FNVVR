@@ -146,6 +146,7 @@ namespace dxvk {
 
       animation.axis   = motion.axis;
       animation.travel = motion.travel;
+      animation.part   = partName(rack);
       animation.poses.clear();
 
       float along = 0.0f;

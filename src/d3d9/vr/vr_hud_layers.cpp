@@ -5,6 +5,7 @@
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
 #include "vr_hud_layers.h"
+#include "vr_virtual_gamepad.h"
 
 namespace dxvk {
 
@@ -38,6 +39,13 @@ namespace dxvk {
     constexpr const char* LootListOffsetTrait  = "_JLMOffsetX";
     constexpr float       LootListCentred      = 1.0f;
     constexpr float       LootListMiddle       = 0.5f;
+
+    /// Traits of Just Loot Menu's tile that pick the icons of its take
+    /// and open buttons, gamepad button masks its script sets from its
+    /// settings when they change or a game loads. By default A takes and
+    /// X opens.
+    constexpr const char* LootListTakeButtonTrait = "_JLMButton1";
+    constexpr const char* LootListOpenButtonTrait = "_JLMButton2";
 
     template<typename T>
     T readField(uintptr_t base, uintptr_t offset) {
@@ -261,6 +269,43 @@ namespace dxvk {
     // the interface's next update
     setFloat(tile, justify, LootListCentred, true);
     setFloat(tile, offset, LootListMiddle, true);
+    return true;
+  }
+
+
+  bool VrHudLayers::showLootListButtons(VrHand hand) {
+    uintptr_t tile = m_lootListMovable ? hudChild(LootListTile) : 0;
+
+    if (!tile)
+      return false;
+
+    auto addTrait = reinterpret_cast<AddUserTraitFn>(VrGame::AddUserTrait);
+    auto getFloat = reinterpret_cast<TileGetFloatFn>(VrGame::TileGetFloat);
+    auto setFloat = reinterpret_cast<TileSetFloatFn>(VrGame::TileSetFloat);
+
+    int32_t takeTrait = addTrait(LootListTakeButtonTrait, -1);
+    int32_t openTrait = addTrait(LootListOpenButtonTrait, -1);
+
+    if (takeTrait == INT32_MIN || openTrait == INT32_MIN)
+      return false;
+
+    constexpr float A = float(VrGamepadButton::A);
+    constexpr float X = float(VrGamepadButton::X);
+
+    float take = getFloat(tile, uint32_t(takeTrait));
+    float open = getFloat(tile, uint32_t(openTrait));
+
+    // Other buttons chosen in its settings are not the controllers' ones
+    if (!((take == A && open == X) || (take == X && open == A)))
+      return false;
+
+    float handTake = hand == VrHand::Left ? X : A;
+
+    if (take == handTake)
+      return false;
+
+    setFloat(tile, takeTrait, handTake, true);
+    setFloat(tile, openTrait, take, true);
     return true;
   }
 

@@ -31,6 +31,8 @@ namespace dxvk {
     VrVector3               axis;
     /// How far, in metres
     float                   travel = 0.0f;
+    /// Name of the part, with its "##" prefix
+    std::string             part;
     /// The left hand holds it all the way back
     bool                    held = false;
     /// The rack part in the left hand bone's frame then, in units of the

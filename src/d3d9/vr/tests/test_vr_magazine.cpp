@@ -565,6 +565,21 @@ TEST_CASE(parts_next_to_the_rack_are_not_rack_parts) {
 }
 
 
+TEST_CASE(bolt_handles_of_the_bolt_actions_are_known) {
+  CHECK(vrIsBoltHandle("##HRBolt"));
+  CHECK(vrIsBoltHandle("##VRBolt:0"));
+  CHECK(vrIsBoltHandle("##SRLever"));
+  CHECK(vrIsBoltHandle("##TurnLever"));
+
+  // Slides, charging handles and the assault rifle's bolt are not
+  CHECK(!vrIsBoltHandle("##Slide"));
+  CHECK(!vrIsBoltHandle("##ChargingHandle"));
+  CHECK(!vrIsBoltHandle("##Bolt"));
+  CHECK(!vrIsBoltHandle("##G3Lever"));
+  CHECK(!vrIsBoltHandle("##CRLever"));
+}
+
+
 TEST_CASE(rack_pulled_back_all_the_way_racks) {
   VrRackHand rack;
 

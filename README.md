@@ -83,6 +83,7 @@ Most options are in the game, under Settings > VR. The rest are read from `dxvk.
 | `d3d9.vrWeaponInHand` | on | Draws the first-person weapon in the right hand and shoots along it. |
 | `d3d9.vrManualReload` | on | Weapons are reloaded with the hands. |
 | `d3d9.vrMeleeHitSpeed`, `d3d9.vrMeleeHitsPerSecond` | 2, 3 | How fast a swing must be to hit, and how often a target can be hit. |
+| `d3d9.vrNpcKnockDownSpeed`, `d3d9.vrNpcStrengthNeeded`, `d3d9.vrNpcActionPointCost` | 1, 1, 1 | Handling a living actor with the hands: factors on the hand speed that knocks it down, the Strength you need to hold it, and the action points it costs. |
 | `d3d9.vrScopes`, `d3d9.vrScopeResolution` | on, 768 | Scope lenses and the size of their image. |
 | `d3d9.vrRoomscale` | off | Your character follows you when you walk in your room. |
 | `d3d9.vrImmersiveMinigames` | on | Mini-games in the room instead of on the menu panel. |

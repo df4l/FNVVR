@@ -187,6 +187,15 @@ namespace dxvk {
     }
 
     /**
+     * \brief Sets how hard the hands handle living actors
+     *
+     * \param [in] handling Factors from dxvk.conf, see VrNpcHandling
+     */
+    void setNpcHandling(const VrNpcHandling& handling) {
+      m_npcHandling = handling;
+    }
+
+    /**
      * \brief Whether the hands may hold or shove a living actor
      *
      * Off while a script disabled the player's fighting controls: objects
@@ -364,6 +373,7 @@ namespace dxvk {
     uint32_t m_loggedStores  = 0;
     bool     m_canStore      = false;
     bool     m_handPush      = true;
+    VrNpcHandling m_npcHandling;
     bool     m_livingAllowed = true;
     bool     m_loggedNoPush  = false;
 
@@ -519,6 +529,7 @@ namespace dxvk {
 
     bool knockDown(uint8_t* actor, const VrVector3& velocity);
 
+    // Takes what handling an actor costs, times VrNpcHandling::actionPointCost
     bool spendActionPoints(uint8_t* player, float cost) const;
 
     void updateEffort(uint8_t* player, float dt);

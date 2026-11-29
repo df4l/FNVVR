@@ -26,6 +26,20 @@ namespace dxvk {
   constexpr float VrNpcShoveAnger     = 2.5f;
 
   /**
+   * \brief How hard the hands handle living actors, set in dxvk.conf
+   *
+   * Factors on the mod's own values, which 1 keeps (findings/grab.md §21).
+   */
+  struct VrNpcHandling {
+    /// Factor on how fast a hand letting go must move to knock an actor down
+    float knockDownSpeed  = 1.0f;
+    /// Factor on the actor's Strength the player's grip must exceed
+    float strengthNeeded  = 1.0f;
+    /// Factor on the action points that yanks, shoves and holding cost
+    float actionPointCost = 1.0f;
+  };
+
+  /**
    * \brief How fast a hand has moved lately, apart from the player's own move
    */
   class VrHandMotion {
@@ -64,8 +78,9 @@ namespace dxvk {
    * \brief Whether a hand letting go at this velocity yanks the actor
    *
    * \param [in] velocity Game units per second
+   * \param [in] speedFactor Factor on the speed needed, VrNpcHandling::knockDownSpeed
    */
-  bool vrNpcYankIsFast(const VrVector3& velocity);
+  bool vrNpcYankIsFast(const VrVector3& velocity, float speedFactor);
 
   /**
    * \brief Whether a free hand at this velocity shoves the actor it touches

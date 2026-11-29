@@ -778,6 +778,11 @@ namespace dxvk {
     m_controls.setPromptAtLeftHand(m_promptShown && m_promptAt == VrHand::Left);
     m_controls.setLootListAt(m_promptShown && m_promptShowsLootList, m_promptAt);
 
+    // A releases a locked-back slide while it would activate nothing
+    m_controls.setSlideReleasable(!m_promptShown && !m_activateTarget.exists()
+      && m_manualReload && m_manualReload->slideReleasable()
+      && !(m_weaponDrawn && m_weaponDrawn->handsFree()));
+
     // The right grip switches the Pip-Boy light while the right hand is at it
     m_rightHandAtPipBoy = isRightHandAtPipBoy(input, state);
     m_controls.setRightHandAtPipBoy(m_rightHandAtPipBoy ? m_pipBoyControl.lightHoldTime() : 0.0f);
@@ -1993,6 +1998,7 @@ namespace dxvk {
       hands.leftHand     = &leftHand;
       hands.leftOnWeapon = leftGripOnWeapon(input);
       hands.grip         = input.actions.isPressed(VrAction::Magazine);
+      hands.releaseSlide = m_controls.slideReleased();
     }
 
     // The magazine and the rack part were measured when the model was
@@ -3421,6 +3427,12 @@ namespace dxvk {
     if ((list.left < 0.0f || list.right > interfaceWidth) && m_hudLayers.centreLootList()) {
       Logger::info(str::format("VR: Just Loot Menu's list reached past the interface (",
         list.left, " to ", list.right, " of ", interfaceWidth, " units), it is centred"));
+    }
+
+    // The hand the list is at takes, the other one opens
+    if (m_hudLayers.showLootListButtons(m_promptAt) && m_promptAt == VrHand::Left && !m_loggedLeftLootList) {
+      Logger::info("VR: Just Loot Menu's list is at the left hand, its icons show X to take and A to open");
+      m_loggedLeftLootList = true;
     }
 
     // Cut out within the HUD image

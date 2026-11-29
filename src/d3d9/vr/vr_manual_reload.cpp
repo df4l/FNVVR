@@ -340,6 +340,7 @@ namespace dxvk {
       m_actionOpen  = false;
       m_pendingFill = false;
       m_lockedBack  = false;
+      m_slideReleasable = false;
       m_jammed      = false;
       m_unchambered = false;
       m_jamStarted  = false;
@@ -472,6 +473,13 @@ namespace dxvk {
 
     events.rack   = m_rack.update(rack);
     events.action = m_action.update(action);
+
+    // The slide release sends a locked-back rack part home as racking does
+    bool released = events.rack == VrRackEvent::None && input.releaseSlide && m_slideReleasable
+      && input.rightHand && input.rack && !m_rack.held();
+
+    if (released)
+      events.rack = VrRackEvent::Racked;
 
     VrBreakEvent flicked = m_flick.update(flick);
 
@@ -610,11 +618,15 @@ namespace dxvk {
 
       case VrRackEvent::Racked: {
         const VrAnimationSound* sound = input.animation && input.animation->hasRack ? &input.animation->rack.sound : nullptr;
+        VrVector3 rackPoint = released ? vrPointFromHand(*input.rightHand, *input.rack) : rack.rack;
+
+        if (released)
+          Logger::info(str::format("VR: The slide release of '", weaponName(weapon), "' is pressed"));
 
         if (looping)
-          cycleAction(character, weapon, sound, rack.rack);
+          cycleAction(character, weapon, sound, rackPoint);
         else
-          rackWeapon(character, weapon, sound, rack.rack);
+          rackWeapon(character, weapon, sound, rackPoint);
 
         clearJam(weapon, "it was racked");
       } break;
@@ -638,6 +650,12 @@ namespace dxvk {
 
     // Only a weapon with a magazine is drawn locked back
     m_lockedBack = input.rack && !looping && m_lastClip == 0 && !m_fillFrames;
+
+    // A bolt action's bolt is worked by hand, never sent home by a button
+    bool bolt = input.animation && input.animation->hasRack && vrIsBoltHandle(input.animation->rack.part.c_str());
+
+    m_slideReleasable = m_lockedBack && m_pendingFill && m_magazine.state() == VrMagazineState::InWeapon
+      && !m_rack.held() && !bolt;
 
     if (!input.rack)
       m_rackRest = 0.0f;

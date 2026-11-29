@@ -823,7 +823,8 @@ namespace dxvk {
 
       // The fastest hand decides, both hands add up
       bool both = other.actor == letGo.actor && other.age <= VrNpcYankWindow;
-      bool fast = vrNpcYankIsFast(letGo.velocity) || (both && vrNpcYankIsFast(other.velocity));
+      bool fast = vrNpcYankIsFast(letGo.velocity, m_npcHandling.knockDownSpeed)
+        || (both && vrNpcYankIsFast(other.velocity, m_npcHandling.knockDownSpeed));
       bool kept = letGo.kept || (both && other.kept);
       VrVector3 velocity = both ? letGo.velocity + other.velocity : letGo.velocity;
 
@@ -896,7 +897,8 @@ namespace dxvk {
     if (!(points > 0.0f))
       return false;
 
-    reinterpret_cast<DamagePointsFn>(VrGame::PlayerDamageActionPoints)(player, nullptr, std::min(cost, points));
+    reinterpret_cast<DamagePointsFn>(VrGame::PlayerDamageActionPoints)(player, nullptr,
+      std::min(cost * m_npcHandling.actionPointCost, points));
     return true;
   }
 
@@ -1170,7 +1172,8 @@ namespace dxvk {
 
       bool living = m_canHoldInPlace && m_npcReaction && held.grab.holding() && held.living && !held.knocked;
       bool both   = living && other.grab.holding() && other.ref == held.ref;
-      float margin = living ? m_npcReaction->gripMargin(held.ref, player, both ? 2 : 1) : 0.0f;
+      float margin = living ? m_npcReaction->gripMargin(held.ref, player, both ? 2 : 1,
+        m_npcHandling.strengthNeeded) : 0.0f;
 
       held.inPlace = margin > 0.0f;
 

@@ -34,6 +34,14 @@ namespace dxvk {
      */
     bool find(VrVector3& position) const;
 
+    /**
+     * \brief Whether the player would activate a reference now
+     *
+     * \returns \c false if there is none, or the game's function was not
+     *    found
+     */
+    bool exists() const;
+
   private:
 
     bool m_available = false;

@@ -278,6 +278,16 @@ namespace dxvk {
     }
 
     /**
+     * \brief Sets how hard the hands handle living actors
+     *
+     * \param [in] handling Factors from dxvk.conf, see VrNpcHandling
+     */
+    void setNpcHandling(const VrNpcHandling& handling) {
+      if (m_physicsGrab)
+        m_physicsGrab->setNpcHandling(handling);
+    }
+
+    /**
      * \brief Turns the capsule's following of the head on or off
      *
      * Called from the game's options page, on the game's thread.
@@ -432,6 +442,7 @@ namespace dxvk {
     VrVector2 m_lootListImageSize;
     bool   m_promptShowsLootList = false;
     bool   m_loggedLootList      = false;
+    bool   m_loggedLeftLootList  = false;
     bool   m_wheelWaitsForStick  = false;
     bool   m_loggedWrist      = false;
     bool   m_loggedPrompt     = false;

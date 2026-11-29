@@ -87,8 +87,8 @@ namespace dxvk {
   }
 
 
-  bool vrNpcYankIsFast(const VrVector3& velocity) {
-    return vrLength(velocity) > YankSpeed;
+  bool vrNpcYankIsFast(const VrVector3& velocity, float speedFactor) {
+    return vrLength(velocity) > YankSpeed * speedFactor;
   }
 
 

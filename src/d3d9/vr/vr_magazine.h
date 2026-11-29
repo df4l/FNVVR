@@ -68,6 +68,20 @@ namespace dxvk {
   VrWeaponPartKind vrClassifyWeaponPart(const char* name);
 
   /**
+   * \brief Whether a rack part is the bolt handle of a bolt action
+   *
+   * The hunting rifle's ##HRBolt, the varmint rifle's ##VRBolt, the sniper
+   * rifle's ##SRLever and the anti-materiel rifle's ##TurnLever, and the
+   * unique weapons built on their models. Nothing else in a model tells a
+   * bolt action: the reload animation pulls the sniper rifle's bolt straight
+   * back, and the weapon's data has no such flag (findings/reload.md §10).
+   * The ":n" suffix of a part's geometry is ignored.
+   *
+   * \param [in] name Name of the object, with its "##" prefix
+   */
+  bool vrIsBoltHandle(const char* name);
+
+  /**
    * \brief Whether a part of a weapon's model is a cartridge, live or spent
    *
    * A round (VrWeaponPartKind::Round), or a part whose name contains

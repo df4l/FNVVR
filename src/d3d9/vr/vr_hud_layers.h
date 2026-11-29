@@ -139,6 +139,21 @@ namespace dxvk {
     bool centreLootList();
 
     /**
+     * \brief Shows the controller buttons that take and open in Just Loot Menu's list
+     *
+     * The list shows its gamepad buttons, A to take and X to open by
+     * default. At the left hand, the left hand's X takes and the right
+     * hand's A opens (see VrActionFilter), so the two icons are swapped;
+     * at the right hand they are the default ones again. Other buttons
+     * chosen in the list's settings are left as they are. Set as
+     * \ref centreLootList sets its traits.
+     *
+     * \param [in] hand Hand the list is at
+     * \returns \c true if the icons were changed
+     */
+    bool showLootListButtons(VrHand hand);
+
+    /**
      * \brief Checks whether the interface pass draws a menu other than the HUD
      *
      * Valid once the game culled the menus for the pass. While the Pip-Boy

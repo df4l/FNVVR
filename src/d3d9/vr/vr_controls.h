@@ -220,6 +220,23 @@ namespace dxvk {
     }
 
     /**
+     * \brief Makes A release the slide when it would activate nothing
+     *
+     * \param [in] releases Whether no prompt is shown and a press would
+     *    chamber a round, see VrActionFilter
+     */
+    void setSlideReleasable(bool releases) {
+      m_filter.setActivateReleasesSlide(releases);
+    }
+
+    /**
+     * \brief Whether A released the slide in the last update, see VrActionFilter
+     */
+    bool slideReleased() const {
+      return m_filter.slideReleased();
+    }
+
+    /**
      * \brief Makes the left hand's reload button activate
      *
      * \param [in] left Whether the interaction prompt is at the left hand,
@@ -232,12 +249,16 @@ namespace dxvk {
     /**
      * \brief Makes a hand's stick scroll Just Loot Menu's list
      *
+     * At the left hand, A opens the container in the list instead of
+     * taking from it, see VrActionFilter.
+     *
      * \param [in] shown Whether the list is shown at the prompt's hand
      * \param [in] hand The prompt's hand, see vrApplyLootListScroll
      */
     void setLootListAt(bool shown, VrHand hand) {
       m_lootListShown = shown;
       m_lootListHand  = hand;
+      m_filter.setActivateOpens(shown && hand == VrHand::Left);
     }
 
     /**
