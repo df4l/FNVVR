@@ -37,8 +37,8 @@ namespace dxvk {
   }
 
 
-  float vrNpcGripMargin(float playerStrength, float actorStrength, uint32_t hands) {
-    return playerStrength + (hands > 1 ? VrNpcTwoHandsStrength : 0.0f) - actorStrength;
+  float vrNpcGripMargin(float playerStrength, float actorStrength, uint32_t hands, float strengthFactor) {
+    return playerStrength + (hands > 1 ? VrNpcTwoHandsStrength : 0.0f) - actorStrength * strengthFactor;
   }
 
 }

@@ -122,13 +122,19 @@ TEST_CASE(npc_complaint_cooldown_can_restart_after_it_ended) {
 
 
 TEST_CASE(npc_is_held_only_by_a_stronger_grip) {
-  CHECK(vrNpcGripMargin(6.0f, 5.0f, 1) > 0.0f);
-  CHECK(!(vrNpcGripMargin(5.0f, 5.0f, 1) > 0.0f));
-  CHECK(!(vrNpcGripMargin(4.0f, 5.0f, 1) > 0.0f));
+  CHECK(vrNpcGripMargin(6.0f, 5.0f, 1, 1.0f) > 0.0f);
+  CHECK(!(vrNpcGripMargin(5.0f, 5.0f, 1, 1.0f) > 0.0f));
+  CHECK(!(vrNpcGripMargin(4.0f, 5.0f, 1, 1.0f) > 0.0f));
+}
+
+
+TEST_CASE(npc_strength_needed_follows_its_factor) {
+  CHECK(vrNpcGripMargin(5.0f, 9.0f, 1, 0.5f) > 0.0f);
+  CHECK(!(vrNpcGripMargin(6.0f, 5.0f, 1, 1.2f) > 0.0f));
 }
 
 
 TEST_CASE(npc_grip_of_both_hands_adds_one_point_of_strength) {
-  CHECK(vrNpcGripMargin(5.0f, 5.0f, 2) > 0.0f);
-  CHECK(!(vrNpcGripMargin(4.0f, 5.0f, 2) > 0.0f));
+  CHECK(vrNpcGripMargin(5.0f, 5.0f, 2, 1.0f) > 0.0f);
+  CHECK(!(vrNpcGripMargin(4.0f, 5.0f, 2, 1.0f) > 0.0f));
 }

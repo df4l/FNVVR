@@ -317,8 +317,9 @@ namespace dxvk {
   }
 
 
-  float VrNpcReaction::gripMargin(uint8_t* actor, uint8_t* player, uint32_t hands) const {
-    return vrNpcGripMargin(actorValue(player, VrGame::AvStrength), actorValue(actor, VrGame::AvStrength), hands);
+  float VrNpcReaction::gripMargin(uint8_t* actor, uint8_t* player, uint32_t hands, float strengthFactor) const {
+    return vrNpcGripMargin(actorValue(player, VrGame::AvStrength), actorValue(actor, VrGame::AvStrength), hands,
+      strengthFactor);
   }
 
 

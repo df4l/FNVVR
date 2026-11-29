@@ -116,7 +116,9 @@ namespace dxvk {
    * \param [in] playerStrength Current Strength of the player
    * \param [in] actorStrength Current Strength of the actor
    * \param [in] hands How many hands hold the actor
+   * \param [in] strengthFactor Factor on the actor's Strength,
+   *    VrNpcHandling::strengthNeeded
    */
-  float vrNpcGripMargin(float playerStrength, float actorStrength, uint32_t hands);
+  float vrNpcGripMargin(float playerStrength, float actorStrength, uint32_t hands, float strengthFactor);
 
 }

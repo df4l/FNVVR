@@ -50,9 +50,10 @@ namespace dxvk {
      * \param [in] actor The living actor (Actor*)
      * \param [in] player The player (PlayerCharacter*)
      * \param [in] hands How many hands hold the actor
+     * \param [in] strengthFactor Factor on the actor's Strength
      * \returns Above zero, the hands keep the actor (vrNpcGripMargin)
      */
-    float gripMargin(uint8_t* actor, uint8_t* player, uint32_t hands) const;
+    float gripMargin(uint8_t* actor, uint8_t* player, uint32_t hands, float strengthFactor) const;
 
     /**
      * \brief Whether an actor is in combat

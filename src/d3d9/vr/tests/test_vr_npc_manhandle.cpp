@@ -49,10 +49,17 @@ TEST_CASE(hand_motion_keeps_a_peak_at_the_end_of_its_frames) {
 
 
 TEST_CASE(yank_and_shove_need_a_fast_hand) {
-  CHECK(!vrNpcYankIsFast({ 3.9f * MetresPerSecond, 0.0f, 0.0f }));
-  CHECK(vrNpcYankIsFast({ 0.0f, 4.1f * MetresPerSecond, 0.0f }));
+  CHECK(!vrNpcYankIsFast({ 3.9f * MetresPerSecond, 0.0f, 0.0f }, 1.0f));
+  CHECK(vrNpcYankIsFast({ 0.0f, 4.1f * MetresPerSecond, 0.0f }, 1.0f));
   CHECK(!vrNpcShoveIsFast({ 2.4f * MetresPerSecond, 0.0f, 0.0f }));
   CHECK(vrNpcShoveIsFast({ 2.6f * MetresPerSecond, 0.0f, 0.0f }));
+}
+
+
+TEST_CASE(yank_speed_follows_the_knock_down_factor) {
+  CHECK(!vrNpcYankIsFast({ 7.9f * MetresPerSecond, 0.0f, 0.0f }, 2.0f));
+  CHECK(vrNpcYankIsFast({ 8.1f * MetresPerSecond, 0.0f, 0.0f }, 2.0f));
+  CHECK(vrNpcYankIsFast({ 2.1f * MetresPerSecond, 0.0f, 0.0f }, 0.5f));
 }
 
 
