@@ -30,6 +30,13 @@ namespace dxvk {
    *   and kept until it is released, so a press never turns into the other
    *   control when the prompt moves to the other hand.
    *
+   * - While Just Loot Menu's list is at the left hand, the Activate action
+   *   (A, a right hand button) reaches the game as Reload (X), which opens
+   *   the container in the list, while the left hand's X takes from it
+   *   (the rule above). The hand the list is at takes, the other hand
+   *   opens, as with the list at the right hand. As above, the press is
+   *   decided when it starts.
+   *
    * - While the right hand is at the Pip-Boy on the left forearm, a
    *   Grab press (the right grip) switches the Pip-Boy light instead of
    *   grabbing: the game's Pip-Boy control is held for the time the
@@ -88,6 +95,15 @@ namespace dxvk {
      */
     void setReloadActivates(bool activates) {
       m_reloadActivates = activates;
+    }
+
+    /**
+     * \brief Makes the Activate action press Reload from the next press on
+     *
+     * \param [in] opens Whether Just Loot Menu's list is at the left hand
+     */
+    void setActivateOpens(bool opens) {
+      m_activateOpens = opens;
     }
 
     /**
@@ -186,10 +202,12 @@ namespace dxvk {
     bool  m_activateDown     = false;
     bool  m_pressReleases    = false;
     bool  m_slideReleased    = false;
+    bool  m_activateOpens    = false;
+    bool  m_pressOpens       = false;
 
     void updateHold(bool down, float dt);
 
-    void updateActivate(VrActionState& actions);
+    bool updateActivate(VrActionState& actions);
 
     void updateReload(VrActionState& actions);
 

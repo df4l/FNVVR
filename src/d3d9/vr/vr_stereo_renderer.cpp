@@ -3429,6 +3429,12 @@ namespace dxvk {
         list.left, " to ", list.right, " of ", interfaceWidth, " units), it is centred"));
     }
 
+    // The hand the list is at takes, the other one opens
+    if (m_hudLayers.showLootListButtons(m_promptAt) && m_promptAt == VrHand::Left && !m_loggedLeftLootList) {
+      Logger::info("VR: Just Loot Menu's list is at the left hand, its icons show X to take and A to open");
+      m_loggedLeftLootList = true;
+    }
+
     // Cut out within the HUD image
     VrInterfaceRect source = pixelsToRect(interfaceToPixels(vrComputeLootListCrop(list), scale, desc));
 

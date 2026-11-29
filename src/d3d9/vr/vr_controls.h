@@ -249,12 +249,16 @@ namespace dxvk {
     /**
      * \brief Makes a hand's stick scroll Just Loot Menu's list
      *
+     * At the left hand, A opens the container in the list instead of
+     * taking from it, see VrActionFilter.
+     *
      * \param [in] shown Whether the list is shown at the prompt's hand
      * \param [in] hand The prompt's hand, see vrApplyLootListScroll
      */
     void setLootListAt(bool shown, VrHand hand) {
       m_lootListShown = shown;
       m_lootListHand  = hand;
+      m_filter.setActivateOpens(shown && hand == VrHand::Left);
     }
 
     /**
