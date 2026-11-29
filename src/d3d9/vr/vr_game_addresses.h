@@ -118,6 +118,15 @@ namespace dxvk {
     constexpr uintptr_t XInputGetStateThunk = 0x009F996E;
 
     /**
+     * The thunk's own bytes (jmp [XInputGetState import]), and the
+     * XINPUT_STATE that OSInputGlobals::Poll fills. JIP LN replaces the
+     * thunk with a jump to a hook that tells that buffer from the other
+     * callers', see findings/nvse-compat.md §5.1.
+     */
+    constexpr uint8_t   XInputGetStateThunkBytes[] = { 0xFF, 0x25, 0x94, 0xF3, 0xFD, 0x00 };
+    constexpr uintptr_t XInputPollState     = 0x011F35A8;
+
+    /**
      * The game's input object (OSInputGlobals*) and its gamepad binding
      * table: one gamepad input code per ControlCode, 0xFF when unbound.
      * See findings/input.md.

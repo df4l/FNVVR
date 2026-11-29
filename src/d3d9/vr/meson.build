@@ -102,6 +102,7 @@ vr_dxvk_src = files([
   'vr_eye_transition.cpp',
   'vr_extension_provider.cpp',
   'vr_gamepad_hook.cpp',
+  'vr_jip_gamepad.cpp',
   'vr_controls.cpp',
   'vr_culling_camera.cpp',
   'vr_developer_mode.cpp',

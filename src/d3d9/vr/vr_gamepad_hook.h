@@ -34,6 +34,10 @@ namespace dxvk {
    * With VR controllers, the message boxes the game shows when a gamepad
    * is connected or disconnected are skipped: the controllers appear and
    * disappear with tracking.
+   *
+   * When JIP LN holds the game's XInput thunk, the state is reported below
+   * JIP's hook instead of over it (see \ref VrJipGamepad), so that scripts
+   * reading the gamepad through JIP see the same state as the game.
    */
   class VrGamepadHook {
 
