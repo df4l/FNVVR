@@ -225,6 +225,10 @@ namespace dxvk {
     if (m_gameAim && m_context == VrInputContext::Game)
       vrPressGameControl(pad, VrGameControl::Aim, gameBindings());
 
+    if (m_lootListShown && m_context == VrInputContext::Game
+     && !(m_lootListHand == VrHand::Right && m_rightStickTaken))
+      vrApplyLootListScroll(pad, actions, m_lootListHand);
+
     if (crouchSneaks && m_sneak->holdsSneakControl())
       vrPressGameControl(pad, VrGameControl::Sneak, gameBindings());
 

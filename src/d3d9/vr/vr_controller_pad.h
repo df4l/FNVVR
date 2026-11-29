@@ -159,6 +159,24 @@ namespace dxvk {
   uint32_t vrButtonIconForInput(uint8_t input);
 
   /**
+   * \brief Scrolls Just Loot Menu's list with the stick of the prompt's hand
+   *
+   * Just Loot Menu, a script mod, moves through its list with D-pad up and
+   * down, read through JIP LN, which keeps them from the game while the
+   * list is shown. The vertical axis of the stick of the hand that points
+   * at the container presses them when it is the stick's main direction.
+   * With the left hand, that axis does not move the player meanwhile.
+   *
+   * \param [in,out] pad Gamepad state of the game context
+   * \param [in] actions Actions sampled for this frame
+   * \param [in] hand Hand the list is shown at
+   */
+  void vrApplyLootListScroll(
+          VrPadState&           pad,
+    const VrActionState&        actions,
+          VrHand                hand);
+
+  /**
    * \brief Adds a mini-game's controls to a gamepad state
    */
   void vrApplyMinigamePad(VrPadState& pad, const VrMinigamePad& minigame);

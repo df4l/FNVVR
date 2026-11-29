@@ -237,6 +237,40 @@ TEST_CASE(prompt_image_centres_its_parts_and_only_grows) {
 }
 
 
+TEST_CASE(loot_list_rises_from_the_bottom_of_its_image) {
+  // Just Loot Menu's list, right of the screen's centre
+  VrInterfaceRect list = { 768.0f, 400.0f, 1069.0f, 640.0f };
+
+  VrPromptImage image = vrComputeLootListImage(list, { 0.0f, 0.0f });
+  CHECK_NEAR(image.size.x, 301.0f, 1e-3f);
+  CHECK_NEAR(image.size.y, 240.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].left,     0.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].top,      0.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].right,  301.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].bottom, 240.0f, 1e-3f);
+
+  // A larger image left by a longer list: centred on a whole pixel, on the bottom
+  image = vrComputeLootListImage(list, { 400.0f, 360.0f });
+  CHECK_NEAR(image.size.x, 400.0f, 1e-3f);
+  CHECK_NEAR(image.size.y, 360.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].left,    49.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].top,    120.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].width(), 301.0f, 1e-3f);
+  CHECK_NEAR(image.targets[0].bottom, 360.0f, 1e-3f);
+}
+
+
+TEST_CASE(loot_list_crop_keeps_the_glyphs_edges) {
+  // The shadows of the texts on the list's right edge reach past it
+  VrInterfaceRect crop = vrComputeLootListCrop({ 752.0f, 376.0f, 1420.0f, 620.0f });
+  CHECK(crop.left   <  752.0f);
+  CHECK(crop.top    <  376.0f);
+  CHECK(crop.right  > 1420.0f);
+  CHECK(crop.bottom >  620.0f);
+  CHECK_NEAR(crop.width()  - 668.0f, crop.height() - 244.0f, 1e-3f);
+}
+
+
 TEST_CASE(wrist_stack_puts_the_action_points_below_the_health_bar) {
   VrInterfaceRect health = {   0.0f, 821.0f,  391.0f, 960.0f };
   VrInterfaceRect weapon = { 874.0f, 821.0f, 1280.0f, 960.0f };
@@ -320,6 +354,12 @@ TEST_CASE(prompt_panel_faces_the_head_above_the_fingertip) {
   // Upright: its horizontal axis stays level
   VrVector3 right = vrRotate(pose.orientation, { 1.0f, 0.0f, 0.0f });
   CHECK_NEAR(right.y, 0.0f, 1e-5f);
+
+  // A taller panel is raised straight up
+  VrPose raised = vrComputePromptPanelPose(hand, head, 0.05f);
+  CHECK_NEAR(raised.position.x, pose.position.x, 1e-5f);
+  CHECK_NEAR(raised.position.y, pose.position.y + 0.05f, 1e-5f);
+  CHECK_NEAR(raised.position.z, pose.position.z, 1e-5f);
 }
 
 

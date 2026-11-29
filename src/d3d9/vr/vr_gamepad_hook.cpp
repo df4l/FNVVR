@@ -9,6 +9,7 @@
 #include "vr_game_memory.h"
 #include "vr_gamepad_head.h"
 #include "vr_gamepad_hook.h"
+#include "vr_jip_gamepad.h"
 #include "vr_virtual_gamepad.h"
 
 namespace dxvk {
@@ -128,9 +129,8 @@ namespace dxvk {
       pad.bRightTrigger = sample.rightTrigger;
     }
 
-    DWORD WINAPI getStateHook(DWORD index, XINPUT_STATE* state) {
-      DWORD result = g_originalGetState(index, state);
-
+    /// What the game is told, from what XInput reported for pad \c index
+    DWORD reportState(DWORD index, XINPUT_STATE* state, DWORD result) {
       if (index != 0)
         return result;
 
@@ -164,6 +164,37 @@ namespace dxvk {
       state->dwPacketNumber = ++g_packetNumber;
       state->Gamepad.wButtons = g_hold.update(vrGamepadButtons(sampleKeys()));
       return ERROR_SUCCESS;
+    }
+
+    uint32_t g_callsBelowJip = 0;
+
+    // Called by JIP LN's hook in place of XInput, for the polling buffer
+    DWORD WINAPI getStateBelowJip(DWORD index, XINPUT_STATE* state) {
+      g_callsBelowJip++;
+      return reportState(index, state, VrJipGamepad::original()(index, state));
+    }
+
+    // Set once JIP LN reads the gamepad from getStateBelowJip: what the
+    // thunk returns then already is the reported state, with the buttons
+    // JIP's scripts disable, hold or tap applied to it
+    bool g_belowJip = false;
+
+    DWORD WINAPI getStateHook(DWORD index, XINPUT_STATE* state) {
+      if (!g_belowJip)
+        g_belowJip = VrJipGamepad::attach(&getStateBelowJip);
+
+      uint32_t calls  = g_callsBelowJip;
+      DWORD    result = g_originalGetState(index, state);
+
+      // The poll must reach getStateBelowJip; if the pointer found is not
+      // the one the hook reads XInput with, report over its result again
+      if (g_belowJip && state == reinterpret_cast<XINPUT_STATE*>(VrGame::XInputPollState) && calls == g_callsBelowJip) {
+        Logger::warn("VR: The game's gamepad poll did not reach the VR controllers below the XInputGetState thunk's holder, they are reported over it again");
+        VrJipGamepad::detach();
+        g_belowJip = false;
+      }
+
+      return g_belowJip ? result : reportState(index, state, result);
     }
 
     // The interface's own check: in cursor mode the interface sees no

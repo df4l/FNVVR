@@ -425,6 +425,14 @@ namespace dxvk {
     bool   m_loggedHudSplitLowered = false;
     VrVector2 m_promptImageSize;
     UINT   m_promptImageSourceWidth = 0;
+
+    // Just Loot Menu's list, shown on the prompt panel in place of the
+    // prompt while the player points at a container or a corpse
+    Com<IDirect3DTexture9> m_lootListTexture;
+    VrVector2 m_lootListImageSize;
+    bool   m_promptShowsLootList = false;
+    bool   m_loggedLootList      = false;
+    bool   m_wheelWaitsForStick  = false;
     bool   m_loggedWrist      = false;
     bool   m_loggedPrompt     = false;
     bool   m_loggedLeftPrompt = false;
@@ -907,6 +915,17 @@ namespace dxvk {
             UINT                  minHeight = 0);
 
     void hideHandPanel(VrPanelId id, bool& shown);
+
+    /**
+     * \brief Shows Just Loot Menu's list on the prompt panel, if it is shown
+     *
+     * \returns \c false if the list is not shown, the prompt is then left as it is
+     */
+    bool showLootList(
+      const VrControllerState&    hand,
+      const VrPose&               head,
+            float                 scale,
+      const D3DSURFACE_DESC&      desc);
 
     void extendHudCorner(uintptr_t group, bool known, VrInterfaceRect& rect);
 

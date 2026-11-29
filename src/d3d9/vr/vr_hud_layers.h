@@ -32,11 +32,15 @@ namespace dxvk {
     /**
      * \brief Culls every HUD group except the given ones
      *
+     * Just Loot Menu's list, which is not a HUD group, is culled too
+     * unless \c keepLootList is set.
+     *
      * \param [in] keep HUDMainMenu fields of the groups to keep visible
      * \param [in] count Number of entries in \c keep
+     * \param [in] keepLootList Whether to keep Just Loot Menu's list
      * \returns \c false if the HUD does not exist, nothing is culled then
      */
-    bool isolate(const uintptr_t* keep, size_t count);
+    bool isolate(const uintptr_t* keep, size_t count, bool keepLootList);
 
     /**
      * \brief Culls every menu, the cursor and every HUD group except the given ones
@@ -46,9 +50,10 @@ namespace dxvk {
      *
      * \param [in] keep HUDMainMenu fields of the groups to keep visible
      * \param [in] count Number of entries in \c keep
+     * \param [in] keepLootList See \ref isolate
      * \returns \c false if the menus or the HUD were not found, nothing is culled then
      */
-    bool isolateFromMenus(const uintptr_t* keep, size_t count);
+    bool isolateFromMenus(const uintptr_t* keep, size_t count, bool keepLootList);
 
     /**
      * \brief Checks whether isolateFromMenus can find the menus
@@ -107,6 +112,33 @@ namespace dxvk {
     bool groupContent(uintptr_t group, VrInterfaceRect& rect) const;
 
     /**
+     * \brief Measures what Just Loot Menu's list draws
+     *
+     * Just Loot Menu (a script mod) adds its list to the HUD's tile
+     * through UI Organizer, and shows it while the player points at a
+     * container or a corpse. Measured as groupContent does.
+     *
+     * \param [out] rect What the list draws, in interface units
+     * \returns \c false if the list does not exist or is hidden
+     */
+    bool lootListContent(VrInterfaceRect& rect) const;
+
+    /**
+     * \brief Centres Just Loot Menu's list on the screen
+     *
+     * The list is placed by its settings for a flat screen, by default
+     * from 60% of its width to the right. The interface is laid out 4:3
+     * in VR, narrower than a 16:9 screen, so the list's right part is
+     * drawn past the HUD image's edge and is missing from what the prompt
+     * panel shows. Its tile's own placement traits are set as its script
+     * does; the list is on the hand, its place on the screen is not seen.
+     *
+     * \returns \c true if the list was moved, \c false if it was already
+     *    centred or the list does not exist
+     */
+    bool centreLootList();
+
+    /**
      * \brief Checks whether the interface pass draws a menu other than the HUD
      *
      * Valid once the game culled the menus for the pass. While the Pip-Boy
@@ -126,8 +158,12 @@ namespace dxvk {
     bool                    m_menusFound = false;
     bool                    m_rectsFound = false;
     bool                    m_contentFound = false;
+    bool                    m_childByNameFound = false;
     bool                    m_yuiLoaded = false;
+    bool                    m_lootListMovable = false;
     std::vector<uint32_t*>  m_culledFlags;
+
+    uintptr_t hudChild(const char* name) const;
 
     void cullTile(uintptr_t tile);
 

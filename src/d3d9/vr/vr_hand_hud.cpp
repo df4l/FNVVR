@@ -239,6 +239,31 @@ namespace dxvk {
   }
 
 
+  VrInterfaceRect vrComputeLootListCrop(const VrInterfaceRect& measured) {
+    return {
+      measured.left   - PromptContentMargin,
+      measured.top    - PromptContentMargin,
+      measured.right  + PromptContentMargin,
+      measured.bottom + PromptContentMargin };
+  }
+
+
+  VrPromptImage vrComputeLootListImage(
+    const VrInterfaceRect&      list,
+    const VrVector2&            minimum) {
+    VrPromptImage image;
+    image.size.x = std::max(list.width(),  minimum.x);
+    image.size.y = std::max(list.height(), minimum.y);
+
+    // Rounded down, so that a list given in whole pixels stays on whole pixels
+    float left = std::floor(0.5f * (image.size.x - list.width()));
+    float top  = image.size.y - list.height();
+
+    image.targets[0] = { left, top, left + list.width(), image.size.y };
+    return image;
+  }
+
+
   VrWristStack vrComputeWristStack(
     const VrInterfaceRect&      health,
     const VrInterfaceRect&      actionPoints) {
@@ -273,9 +298,9 @@ namespace dxvk {
   }
 
 
-  VrPose vrComputePromptPanelPose(const VrControllerState& hand, const VrPose& head) {
+  VrPose vrComputePromptPanelPose(const VrControllerState& hand, const VrPose& head, float lift) {
     VrVector3 centre = vrComputeControllerPoint(hand, VrHandHudLayout::FingertipOffset)
-                     + VrVector3 { 0.0f, VrHandHudLayout::PromptLift, 0.0f };
+                     + VrVector3 { 0.0f, VrHandHudLayout::PromptLift + lift, 0.0f };
 
     // Faces the head without rolling, as a panel placed on the line from
     // the head to the prompt does

@@ -776,6 +776,7 @@ namespace dxvk {
 
     // The prompt's hand was chosen on the previous frame too
     m_controls.setPromptAtLeftHand(m_promptShown && m_promptAt == VrHand::Left);
+    m_controls.setLootListAt(m_promptShown && m_promptShowsLootList, m_promptAt);
 
     // The right grip switches the Pip-Boy light while the right hand is at it
     m_rightHandAtPipBoy = isRightHandAtPipBoy(input, state);
@@ -1675,13 +1676,21 @@ namespace dxvk {
 
     const VrVector2& stick = input.actions.turn;
 
+    // While Just Loot Menu's list is at the right hand, its stick scrolls
+    // the list. The wheel opens again once the stick was let go, so that
+    // scrolling down to the list's end does not open it.
+    if (m_promptShown && m_promptShowsLootList && m_promptAt == VrHand::Right)
+      m_wheelWaitsForStick = true;
+    else if (stick.y > -WheelOpenDeflection)
+      m_wheelWaitsForStick = false;
+
     VrQuickWheelInput wheel;
     wheel.head = tracked ? &m_headPose : nullptr;
     wheel.hand = tracked ? &right.gripPose : nullptr;
     wheel.manualReload = m_manualReload && m_manualReload->enabled();
     wheel.held = m_quickWheel->isOpen()
       ? std::sqrt(stick.x * stick.x + stick.y * stick.y) >= WheelKeepDeflection
-      : stick.y <= -WheelOpenDeflection;
+      : stick.y <= -WheelOpenDeflection && !m_wheelWaitsForStick;
 
     switch (m_quickWheel->update(wheel)) {
       case VrQuickWheelEvent::Opened:
@@ -2983,14 +2992,18 @@ namespace dxvk {
     if (layer == InterfaceLayer::None || !m_hudAvailable || m_hudIsolated)
       return;
 
+    // Just Loot Menu's list is shown at the prompt's hand, and stays on the
+    // head panel only when the prompt cannot be shown
+    bool lootListOnHead = !m_promptAvailable;
+
     if (layer == InterfaceLayer::Menu)
-      m_hudIsolated = m_hudLayers.isolate(nullptr, 0);
+      m_hudIsolated = m_hudLayers.isolate(nullptr, 0, false);
     else if (layer == InterfaceLayer::HandHud)
-      m_hudIsolated = m_hudLayers.isolate(HandHudGroups, std::size(HandHudGroups));
+      m_hudIsolated = m_hudLayers.isolate(HandHudGroups, std::size(HandHudGroups), true);
     else if (m_layer == InterfaceLayer::Menu)
-      m_hudIsolated = m_hudLayers.isolateFromMenus(HeadHudGroups, std::size(HeadHudGroups));
+      m_hudIsolated = m_hudLayers.isolateFromMenus(HeadHudGroups, std::size(HeadHudGroups), lootListOnHead);
     else
-      m_hudIsolated = m_hudLayers.isolate(HeadHudGroups, std::size(HeadHudGroups));
+      m_hudIsolated = m_hudLayers.isolate(HeadHudGroups, std::size(HeadHudGroups), lootListOnHead);
   }
 
 
@@ -3337,6 +3350,9 @@ namespace dxvk {
     // The button that activates with this hand, from the next frame on
     m_promptIcon.show(hand);
 
+    if (showLootList(input.controllers[uint32_t(hand)], *head, scale, desc))
+      return;
+
     if (!crops.promptPartCount) {
       hideHandPanel(VrPanelId::HudPrompt, m_promptShown);
       return;
@@ -3369,6 +3385,7 @@ namespace dxvk {
       m_loggedMeasuredPrompt = true;
     }
 
+    m_promptShowsLootList = false;
     m_promptShown = showHandPanel(VrPanelId::HudPrompt,
       promptParts, crops.promptPartCount, VrHandHudLayout::PromptMetresPerUnit / scale,
       vrComputePromptPanelPose(input.controllers[uint32_t(hand)], *head), m_promptTexture,
@@ -3384,6 +3401,63 @@ namespace dxvk {
         hand == VrHand::Left ? "left" : "right", " hand"));
       m_loggedPrompt = true;
     }
+  }
+
+
+  bool VrStereoRenderer::showLootList(
+    const VrControllerState&    hand,
+    const VrPose&               head,
+          float                 scale,
+    const D3DSURFACE_DESC&      desc) {
+    VrInterfaceRect list;
+
+    if (!m_hudLayers.lootListContent(list))
+      return false;
+
+    // A list that reaches past the interface's edges is not drawn whole:
+    // it is centred, whole from the next frame on
+    float interfaceWidth = float(desc.Width) / scale;
+
+    if ((list.left < 0.0f || list.right > interfaceWidth) && m_hudLayers.centreLootList()) {
+      Logger::info(str::format("VR: Just Loot Menu's list reached past the interface (",
+        list.left, " to ", list.right, " of ", interfaceWidth, " units), it is centred"));
+    }
+
+    // Cut out within the HUD image
+    VrInterfaceRect source = pixelsToRect(interfaceToPixels(vrComputeLootListCrop(list), scale, desc));
+
+    if (source.isEmpty())
+      return false;
+
+    // The image only grows, as the prompt's, so that its texture is not
+    // made again as the list gets shorter or for each container
+    if (m_promptImageSourceWidth != desc.Width) {
+      m_promptImageSize        = VrVector2();
+      m_lootListImageSize      = VrVector2();
+      m_promptImageSourceWidth = desc.Width;
+    }
+
+    VrPromptImage image = vrComputeLootListImage(source, m_lootListImageSize);
+    m_lootListImageSize = image.size;
+
+    const HandPanelPart part = { rectToPixels(source), rectToPixels(image.targets[0]) };
+
+    // The list rises from where the prompt is centred
+    float metresPerPixel = VrHandHudLayout::PromptMetresPerUnit / scale;
+    float lift = 0.5f * image.size.y * metresPerPixel;
+
+    m_promptShowsLootList = true;
+    m_promptShown = showHandPanel(VrPanelId::HudPrompt, &part, 1, metresPerPixel,
+      vrComputePromptPanelPose(hand, head, lift), m_lootListTexture,
+      UINT(image.size.x), UINT(image.size.y));
+
+    if (m_promptShown && !m_loggedLootList) {
+      Logger::info(str::format("VR: Just Loot Menu's list is shown at the interaction prompt's hand, ",
+        list.left, ",", list.top, " to ", list.right, ",", list.bottom, " in interface units"));
+      m_loggedLootList = true;
+    }
+
+    return true;
   }
 
 

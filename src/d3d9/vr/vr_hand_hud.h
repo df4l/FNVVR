@@ -169,6 +169,31 @@ namespace dxvk {
     const VrVector2&            minimum);
 
   /**
+   * \brief What to cut out of the HUD image for Just Loot Menu's list
+   *
+   * What the list is measured to draw, with the prompt's margin for the
+   * glyphs' edges and shadows.
+   *
+   * \param [in] measured What the list draws, in interface units
+   */
+  VrInterfaceRect vrComputeLootListCrop(const VrInterfaceRect& measured);
+
+  /**
+   * \brief Places Just Loot Menu's list in the prompt panel's image
+   *
+   * The list is centred horizontally on the bottom of the image, so that
+   * it rises from the point the panel's bottom edge is placed at whatever
+   * its height. The image is at least \c minimum large and only grows,
+   * as with vrComputePromptImage. Only \c targets[0] is used.
+   *
+   * \param [in] list The list in the HUD image, in pixels
+   * \param [in] minimum Smallest size of the image, in pixels
+   */
+  VrPromptImage vrComputeLootListImage(
+    const VrInterfaceRect&      list,
+    const VrVector2&            minimum);
+
+  /**
    * \brief Layout of the wrist display's image
    *
    * The health bar and compass are on top, towards the fingers, and the
@@ -243,8 +268,13 @@ namespace dxvk {
    * \brief Pose of the interaction prompt panel at a hand's fingertip
    *
    * The panel is above the fingertip, upright and facing the head.
+   *
+   * \param [in] hand The prompt's hand
+   * \param [in] head Head pose
+   * \param [in] lift How far the panel's centre is raised above the
+   *    prompt's usual centre, in metres
    */
-  VrPose vrComputePromptPanelPose(const VrControllerState& hand, const VrPose& head);
+  VrPose vrComputePromptPanelPose(const VrControllerState& hand, const VrPose& head, float lift = 0.0f);
 
   /**
    * \brief Shows the wrist display while the player looks at it
