@@ -6,6 +6,11 @@
 
 - **Touchable Pip-Boy**: the right index finger works the Pip-Boy's screen and rests on its glass. Tap to select, slide to scroll, touch the Stats / Items / Data buttons and the sub-tabs to change page. Hold the finger still on an item to drop it; on the maps, slide to move the map, tap twice then slide to zoom, hold to place your marker. A controller button acts on the item under the finger, and the stick or the A/B buttons take over as before. `d3d9.vrPipBoyTouch = False` turns it off.
 
+### Weapons and hands (issue #21, suggested by KainClozed)
+
+- **Slide release on A**: once the slide, charging handle or bolt is locked back and a fresh magazine is in, press A to send it home and chamber a round. Pulling it by hand still works. When A has something to activate (a door, an item, someone in front of you), that comes first. Bolt actions are left out.
+- **Handling living actors in `dxvk.conf`**: `d3d9.vrNpcKnockDownSpeed`, `d3d9.vrNpcStrengthNeeded` and `d3d9.vrNpcActionPointCost` scale the hand speed that knocks a held actor down, the Strength you need to hold it, and the action points it costs (1 keeps today's values).
+
 ### Mod compatibility
 
 - **Just Loot Menu** (issue #20, optional; without it nothing changes): point a hand at a container or a corpse and its list appears above that hand. That hand's stick scrolls it, A (right hand) or X (left hand) takes the selected item. Mods that read the gamepad through JIP LN's commands now see the VR controllers.
