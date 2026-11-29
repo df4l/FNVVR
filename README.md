@@ -18,7 +18,7 @@ Releases are pre-releases: see the [releases page](https://github.com/df4l/FNVVR
 
 **Using your hands**
 - The first-person weapon is held in your right hand and shoots along it. The left grip supports it with both hands.
-- Pip-Boy on the left forearm: look at it to open it, size and angle adjustable in Settings > VR; the right hand at the left wrist switches its light.
+- Pip-Boy on the left forearm: look at it to open it, size and angle adjustable in Settings > VR; the right index finger works its screen and buttons; the right hand at the left wrist switches its light.
 - Manual reload for every kind of weapon (magazines, cells, slides, shotgun shells, revolvers, heavy weapons, launchers), holsters at the hip and shoulder, a quick wheel for hotkeys, ammunition types.
 - Melee: swing to hit, block across your face, charge power attacks. Unarmed: punch with your fists.
 - Grenades, mines and thrown weapons are armed by hand and thrown with the motion of your hand.
@@ -78,6 +78,7 @@ Most options are in the game, under Settings > VR. The rest are read from `dxvk.
 | `d3d9.vrControllers` | on | VR controllers act as an Xbox gamepad while tracked. |
 | `d3d9.vrSmoothTurn`, `d3d9.vrSnapTurnAngle`, `d3d9.vrSmoothTurnSpeed` | off, 30, 120 | Turning: snap or smooth, step in degrees, speed in degrees per second. |
 | `d3d9.vrPipBoyScale`, `d3d9.vrPipBoyAngle` | 1, 0 | Pip-Boy size while open (1 to 2) and its turn about the forearm (0 to 90 degrees). |
+| `d3d9.vrPipBoyTouch` | on | The right index finger works the Pip-Boy's screen and rests on its glass. |
 | `d3d9.vrPanelDistance`, `d3d9.vrPanelWidth` | 2, 2 | Main menu panel, in metres. |
 | `d3d9.vrHudDistance`, `d3d9.vrHudWidth`, `d3d9.vrHudHeight`, `d3d9.vrHudMessagesOffset` | 1, 1.5, -0.15, 0.25 | Head-anchored HUD and menu panel, in metres. |
 | `d3d9.vrWeaponInHand` | on | Draws the first-person weapon in the right hand and shoots along it. |
@@ -158,6 +159,7 @@ The rest of the DXVK documentation (HUD, device filters, shader cache, debugging
 - B42 Inject by Bale (B42) and the B42 Inject Anim Pack - Season 1 by Hit: consumables by hand play the pack's animations, meshes and sounds (installed by the player, not shipped), and follow B42 Inject's design.
 - Steam Frame controller bindings and control reference: Madison ([astromaddie/FNVVR](https://github.com/astromaddie/FNVVR)).
 - The study of which menu mode tests hold the world still, for the real-time casino: [Real Time Menus by WallSoGB](https://github.com/WallSoGB/Fallout-Real-Time-Menus) (read as a reference, no code copied).
+- Code: joschi127 (laser clicks without a mouse, issue #18).
 - Testers: JaminaPanAm (Steam Frame: the foveation crash log, profiling builds), LOBO (Quest 3: Pip-Boy angle) and spinfusor_ (TTW: missing scope reticles).
 
 ## Licence
