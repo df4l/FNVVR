@@ -39,6 +39,8 @@ namespace dxvk {
     // open it, in radians (10 degrees)
     constexpr float MinHingeAngle = 0.1745f;
 
+    constexpr float DegreesPerRadian = 57.2957795f;
+
     // Part of its turn by which the hinge part has started opening, or is
     // closed again
     constexpr float HingeMoved = 0.1f;
@@ -146,7 +148,11 @@ namespace dxvk {
 
       animation.axis   = motion.axis;
       animation.travel = motion.travel;
+      animation.turn   = 0.0f;
       animation.poses.clear();
+
+      for (size_t i = 0; i <= motion.home; i++)
+        animation.turn = std::max(animation.turn, vrRotationAngle(poses.front().rotate, poses[i].rotate));
 
       float along = 0.0f;
 
@@ -183,7 +189,8 @@ namespace dxvk {
         Logger::info(str::format("VR: Reload animation racks '", partName(rack), "' ", motion.travel * 100.0f,
           " cm back along ", motion.axis.x, ", ", motion.axis.y, ", ", motion.axis.z, " in the weapon, from ",
           from, " to ", time, " s, home at ", to, " s; its centre is then ", distance * 100.0f,
-          " cm from the left hand bone", animation.held ? ", which holds it" : ", which does not hold it"));
+          " cm from the left hand bone", animation.held ? ", which holds it" : ", which does not hold it",
+          "; it turns up to ", animation.turn * DegreesPerRadian, " degrees"));
       }
 
       return true;

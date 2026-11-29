@@ -16,10 +16,12 @@ namespace dxvk {
       m_tapPulse   = 0.0f;
       m_reloadDown = false;
       m_grabDown = false;
+      m_activateDown = false;
       m_lightTime  = 0.0f;
     }
 
     m_blocked &= actions.pressed;
+    m_slideReleased = false;
 
     VrActionState result = actions;
     result.pressed &= ~m_blocked;
@@ -28,6 +30,7 @@ namespace dxvk {
       return result;
 
     updateHold(result.isPressed(VrAction::PauseHold), dt);
+    updateActivate(result);
     updateReload(result);
     updateLight(result, dt);
 
@@ -59,6 +62,21 @@ namespace dxvk {
     }
 
     m_holdDown = down;
+  }
+
+
+  void VrActionFilter::updateActivate(VrActionState& actions) {
+    bool down = actions.isPressed(VrAction::Activate);
+
+    if (down && !m_activateDown) {
+      m_pressReleases = m_activateReleases;
+      m_slideReleased = m_pressReleases;
+    }
+
+    m_activateDown = down;
+
+    if (down && m_pressReleases)
+      actions.setPressed(VrAction::Activate, false);
   }
 
 

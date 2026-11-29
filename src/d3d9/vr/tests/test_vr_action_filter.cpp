@@ -286,3 +286,48 @@ TEST_CASE(reload_taken_by_the_ammunition_reaches_nothing) {
   result = filter.update(pressed(VrAction::Reload), VrInputContext::Game, Frame);
   CHECK(result.isPressed(VrAction::Activate));
 }
+
+
+TEST_CASE(activate_releases_the_slide_once_per_press) {
+  VrActionFilter filter;
+  filter.setActivateReleasesSlide(true);
+
+  VrActionState result = filter.update(pressed(VrAction::Activate), VrInputContext::Game, Frame);
+  CHECK(filter.slideReleased());
+  CHECK(!result.isPressed(VrAction::Activate));
+
+  // Kept from the game until released, but released only once
+  filter.setActivateReleasesSlide(false);
+  result = filter.update(pressed(VrAction::Activate), VrInputContext::Game, Frame);
+  CHECK(!filter.slideReleased());
+  CHECK(!result.isPressed(VrAction::Activate));
+
+  filter.update(VrActionState(), VrInputContext::Game, Frame);
+  result = filter.update(pressed(VrAction::Activate), VrInputContext::Game, Frame);
+  CHECK(!filter.slideReleased());
+  CHECK(result.isPressed(VrAction::Activate));
+}
+
+
+TEST_CASE(a_held_activate_does_not_release_the_slide) {
+  VrActionFilter filter;
+
+  VrActionState result = filter.update(pressed(VrAction::Activate), VrInputContext::Game, Frame);
+  CHECK(result.isPressed(VrAction::Activate));
+
+  filter.setActivateReleasesSlide(true);
+  result = filter.update(pressed(VrAction::Activate), VrInputContext::Game, Frame);
+  CHECK(!filter.slideReleased());
+  CHECK(result.isPressed(VrAction::Activate));
+}
+
+
+TEST_CASE(activate_releases_no_slide_in_menus) {
+  VrActionFilter filter;
+  filter.setActivateReleasesSlide(true);
+  filter.update(VrActionState(), VrInputContext::Menu, Frame);
+
+  VrActionState result = filter.update(pressed(VrAction::Activate), VrInputContext::Menu, Frame);
+  CHECK(!filter.slideReleased());
+  CHECK(result.isPressed(VrAction::Activate));
+}

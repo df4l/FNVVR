@@ -64,6 +64,9 @@ namespace dxvk {
     /// (VrWeaponHand::actionRoll), or \c nullptr if the weapon is not a
     /// revolver
     const VrVector3*        roll = nullptr;
+    /// A press of the slide release (A) started in this frame, see
+    /// VrManualReload::slideReleasable
+    bool                    releaseSlide = false;
     /// Time since the last frame, in seconds
     float                   frameTime = 0.0f;
     /// The game's reload animation of the weapon, for its sounds, or
@@ -157,6 +160,10 @@ namespace dxvk {
    * before the box comes out, and shut once one is in, see VrLockHand:
    * while it is open the weapon does not fire, and while it is shut no
    * box goes out or in.
+   *
+   * A rack part locked back with a magazine pushed in is sent home by a
+   * press of the slide release, as racking it would (issue #21,
+   * findings/reload.md §10), unless it is a bolt action's bolt.
    *
    * When the hand reaches behind the back with no rounds left, the game's
    * no ammo message of V.A.T.S. is shown on the HUD, at most once while it
@@ -280,6 +287,17 @@ namespace dxvk {
     }
 
     /**
+     * \brief Whether a press of the slide release would chamber a round
+     *
+     * The rack part is locked back, a magazine was pushed in since and the
+     * left hand does not hold the part; a bolt action's bolt is worked by
+     * hand. Set by the last \ref updateHands.
+     */
+    bool slideReleasable() const {
+      return m_slideReleasable;
+    }
+
+    /**
      * \brief Whether the weapon in the hand has a lock over its magazine
      *    turned by hand, see VrWeaponHand::setLock
      */
@@ -367,6 +385,9 @@ namespace dxvk {
     bool            m_pendingFill = false;
     int32_t         m_lastClip = 0;
     bool            m_lockedBack = false;
+
+    // A press of the slide release would chamber a round
+    bool            m_slideReleasable = false;
 
     // Frames left until the clip a rack filled is counted: the rack part
     // is not locked back meanwhile

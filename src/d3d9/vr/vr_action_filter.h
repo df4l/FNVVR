@@ -50,6 +50,12 @@ namespace dxvk {
    * - While the hands hold objects themselves (see VrPhysicsGrab), the
    *   Grab action never reaches the game, so that the game's grab does
    *   not take an object too.
+   *
+   * - While a press of A would activate nothing and the weapon's rack part
+   *   is locked back on a fresh magazine (see
+   *   VrManualReload::slideReleasable), an Activate press releases the
+   *   slide instead and never reaches the game. As for Reload, the press
+   *   is decided when it starts.
    */
   class VrActionFilter {
 
@@ -124,6 +130,25 @@ namespace dxvk {
     }
 
     /**
+     * \brief Makes the Activate action release the slide from the next press on
+     *
+     * \param [in] releases Whether a press would activate nothing and
+     *    chamber a round, see VrManualReload::slideReleasable
+     */
+    void setActivateReleasesSlide(bool releases) {
+      m_activateReleases = releases;
+    }
+
+    /**
+     * \brief Whether an Activate press released the slide
+     *
+     * Set by the last call to \ref update, on the frame the press starts.
+     */
+    bool slideReleased() const {
+      return m_slideReleased;
+    }
+
+    /**
      * \brief Whether the game's Pip-Boy control is held to switch the light
      *
      * Set by the last call to \ref update, in the Game context only.
@@ -157,7 +182,14 @@ namespace dxvk {
     bool  m_pressHolsters   = false;
     bool  m_grabByHands     = false;
 
+    bool  m_activateReleases = false;
+    bool  m_activateDown     = false;
+    bool  m_pressReleases    = false;
+    bool  m_slideReleased    = false;
+
     void updateHold(bool down, float dt);
+
+    void updateActivate(VrActionState& actions);
 
     void updateReload(VrActionState& actions);
 

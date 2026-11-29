@@ -778,6 +778,11 @@ namespace dxvk {
     m_controls.setPromptAtLeftHand(m_promptShown && m_promptAt == VrHand::Left);
     m_controls.setLootListAt(m_promptShown && m_promptShowsLootList, m_promptAt);
 
+    // A releases a locked-back slide while it would activate nothing
+    m_controls.setSlideReleasable(!m_promptShown && !m_activateTarget.exists()
+      && m_manualReload && m_manualReload->slideReleasable()
+      && !(m_weaponDrawn && m_weaponDrawn->handsFree()));
+
     // The right grip switches the Pip-Boy light while the right hand is at it
     m_rightHandAtPipBoy = isRightHandAtPipBoy(input, state);
     m_controls.setRightHandAtPipBoy(m_rightHandAtPipBoy ? m_pipBoyControl.lightHoldTime() : 0.0f);
@@ -1993,6 +1998,7 @@ namespace dxvk {
       hands.leftHand     = &leftHand;
       hands.leftOnWeapon = leftGripOnWeapon(input);
       hands.grip         = input.actions.isPressed(VrAction::Magazine);
+      hands.releaseSlide = m_controls.slideReleased();
     }
 
     // The magazine and the rack part were measured when the model was

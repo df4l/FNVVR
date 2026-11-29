@@ -31,6 +31,9 @@ namespace dxvk {
     VrVector3               axis;
     /// How far, in metres
     float                   travel = 0.0f;
+    /// Widest turn of the part from where it rests before the reload until
+    /// it is home again, in radians: a bolt is lifted as it is worked
+    float                   turn = 0.0f;
     /// The left hand holds it all the way back
     bool                    held = false;
     /// The rack part in the left hand bone's frame then, in units of the
