@@ -14,6 +14,8 @@ namespace dxvk {
     using TileGetChildFn = uintptr_t (__thiscall*)(uintptr_t tile, const char* name);
     using TileGetValueFn = uintptr_t (__thiscall*)(uintptr_t tile, uint32_t trait);
     using TileGetTypeFn  = uint32_t  (__thiscall*)(uintptr_t tile);
+    using TileSetFloatFn = void (__thiscall*)(uintptr_t tile, int32_t trait, float value, bool propagate);
+    using AddUserTraitFn = int32_t (__cdecl*)(const char* name, int32_t id);
 
     // Bounds of the walk through a group's tiles, far above what the
     // HUD's groups hold
@@ -28,6 +30,16 @@ namespace dxvk {
     /// Just Loot Menu's list, which UI Organizer adds to the HUD's tile
     /// (yUI's Loot Menu uses the same name)
     constexpr const char* LootListTile = "JLM";
+
+    /// Traits of Just Loot Menu's tile (menus/prefabs/JLM/JLM.xml): one only
+    /// it has, and the two its x is computed from. With justify 1 the list
+    /// is centred on the offset's fraction of the screen's width. Its
+    /// script sets them from its settings when they change or a game loads.
+    constexpr const char* LootListMarkTrait    = "_JLMExists";
+    constexpr const char* LootListJustifyTrait = "_JLMJustifyX";
+    constexpr const char* LootListOffsetTrait  = "_JLMOffsetX";
+    constexpr float       LootListCentred      = 1.0f;
+    constexpr float       LootListMiddle       = 0.5f;
 
     template<typename T>
     T readField(uintptr_t base, uintptr_t offset) {
@@ -142,6 +154,12 @@ namespace dxvk {
 
     m_yuiLoaded = m_childByNameFound && GetModuleHandleW(L"yUI.dll");
 
+    m_lootListMovable = m_childByNameFound && m_contentFound
+      && VrGameMemory::matches(VrGame::TileSetFloat,
+        VrGame::TileSetFloatPrologue, sizeof(VrGame::TileSetFloatPrologue))
+      && VrGameMemory::matches(VrGame::AddUserTrait,
+        VrGame::AddUserTraitPrologue, sizeof(VrGame::AddUserTraitPrologue));
+
     return m_available;
   }
 
@@ -218,6 +236,38 @@ namespace dxvk {
 
     LeaveCriticalSection(lock);
     return !rect.isEmpty();
+  }
+
+
+  bool VrHudLayers::centreLootList() {
+    uintptr_t tile = m_lootListMovable ? hudChild(LootListTile) : 0;
+
+    if (!tile)
+      return false;
+
+    auto addTrait = reinterpret_cast<AddUserTraitFn>(VrGame::AddUserTrait);
+    auto getValue = reinterpret_cast<TileGetValueFn>(VrGame::TileGetValue);
+    auto getFloat = reinterpret_cast<TileGetFloatFn>(VrGame::TileGetFloat);
+    auto setFloat = reinterpret_cast<TileSetFloatFn>(VrGame::TileSetFloat);
+
+    int32_t mark    = addTrait(LootListMarkTrait, -1);
+    int32_t justify = addTrait(LootListJustifyTrait, -1);
+    int32_t offset  = addTrait(LootListOffsetTrait, -1);
+
+    // yUI's Loot Menu, which has the same name, is left alone
+    if (mark == INT32_MIN || justify == INT32_MIN || offset == INT32_MIN
+     || !getValue(tile, uint32_t(mark)))
+      return false;
+
+    if (getFloat(tile, uint32_t(justify)) == LootListCentred
+     && getFloat(tile, uint32_t(offset)) == LootListMiddle)
+      return false;
+
+    // Set as the script does (JIP's SetUIFloat): the tile's x follows on
+    // the interface's next update
+    setFloat(tile, justify, LootListCentred, true);
+    setFloat(tile, offset, LootListMiddle, true);
+    return true;
   }
 
 

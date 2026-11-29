@@ -124,6 +124,21 @@ namespace dxvk {
     bool lootListContent(VrInterfaceRect& rect) const;
 
     /**
+     * \brief Centres Just Loot Menu's list on the screen
+     *
+     * The list is placed by its settings for a flat screen, by default
+     * from 60% of its width to the right. The interface is laid out 4:3
+     * in VR, narrower than a 16:9 screen, so the list's right part is
+     * drawn past the HUD image's edge and is missing from what the prompt
+     * panel shows. Its tile's own placement traits are set as its script
+     * does; the list is on the hand, its place on the screen is not seen.
+     *
+     * \returns \c true if the list was moved, \c false if it was already
+     *    centred or is not Just Loot Menu's
+     */
+    bool centreLootList();
+
+    /**
      * \brief Checks whether the interface pass draws a menu other than the HUD
      *
      * Valid once the game culled the menus for the pass. While the Pip-Boy
@@ -145,6 +160,7 @@ namespace dxvk {
     bool                    m_contentFound = false;
     bool                    m_childByNameFound = false;
     bool                    m_yuiLoaded = false;
+    bool                    m_lootListMovable = false;
     std::vector<uint32_t*>  m_culledFlags;
 
     uintptr_t hudChild(const char* name) const;

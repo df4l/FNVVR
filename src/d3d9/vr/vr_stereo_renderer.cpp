@@ -3414,6 +3414,15 @@ namespace dxvk {
     if (!m_hudLayers.lootListContent(list))
       return false;
 
+    // A list that reaches past the interface's edges is not drawn whole:
+    // it is centred, whole from the next frame on
+    float interfaceWidth = float(desc.Width) / scale;
+
+    if ((list.left < 0.0f || list.right > interfaceWidth) && m_hudLayers.centreLootList()) {
+      Logger::info(str::format("VR: Just Loot Menu's list reached past the interface (",
+        list.left, " to ", list.right, " of ", interfaceWidth, " units), it is centred"));
+    }
+
     // Cut out within the HUD image
     VrInterfaceRect source = pixelsToRect(interfaceToPixels(vrComputeLootListCrop(list), scale, desc));
 
