@@ -102,6 +102,8 @@ namespace dxvk {
     float     buttonDistance = 0.0f;
     /// Whether the screen shows a map, which a slide drags
     bool      map = false;
+    /// Whether the map's cursor is on a location, which a tap travels to
+    bool      marker = false;
   };
 
   /**
@@ -170,9 +172,12 @@ namespace dxvk {
    *
    * A touch held still for \ref LongPressTime is the right mouse button,
    * as on a phone's long press: the PC game drops the item under it and
-   * places a marker on the map. On a map, a slide drags the map instead of
-   * scrolling, and a slide that starts with a second tap, within
-   * \ref DoubleTapTime of the first, zooms it: down zooms in, up zooms out.
+   * places a marker on the map. On a location of the map it stays a tap:
+   * a finger pressed in a little deep is slow to come back out of the
+   * glass, and travelling is what a location is touched for. On a map, a
+   * slide drags the map instead of scrolling, and a slide that starts with
+   * a second tap, within \ref DoubleTapTime of the first, zooms it: down
+   * zooms in, up zooms out.
    *
    * The finger keeps the cursor until a gamepad menu button or the
    * navigation stick is used, so that the gamepad's highlight does not come

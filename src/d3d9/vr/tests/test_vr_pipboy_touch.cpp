@@ -265,6 +265,46 @@ TEST_CASE(touch_long_press_is_the_right_button) {
 }
 
 
+TEST_CASE(touch_long_press_on_a_location_travels) {
+  VrPipBoyTouch touch;
+  VrPipBoyTouchPoint point = onMap(0.03f, 0.4f, 0.4f);
+  point.marker = true;
+  step(touch, point);
+
+  point.distance = 0.0f;
+  step(touch, point);
+
+  // Held well past a long press, pushed behind the glass
+  point.distance = -0.02f;
+
+  for (uint32_t i = 0; i < 90; i++) {
+    VrPipBoyTouchState state = step(touch, point);
+    CHECK(!state.rightButton);
+    CHECK(!state.button);
+  }
+
+  // Lifted: a click where it touched, as a tap
+  point.distance = 0.03f;
+  VrPipBoyTouchState state = step(touch, point);
+  CHECK(state.button);
+  CHECK(state.aim.kind == VrPipBoyAimKind::Screen);
+}
+
+
+TEST_CASE(touch_long_press_off_locations_places_a_marker) {
+  VrPipBoyTouch touch;
+  step(touch, onMap(0.03f, 0.4f, 0.4f));
+  step(touch, onMap(0.0f, 0.4f, 0.4f));
+
+  uint32_t rightPresses = 0;
+
+  for (uint32_t i = 0; i < 90; i++)
+    rightPresses += step(touch, onMap(-0.005f, 0.4f, 0.4f)).rightButton ? 1 : 0;
+
+  CHECK(rightPresses == 1);
+}
+
+
 TEST_CASE(touch_slow_slide_is_no_long_press) {
   VrPipBoyTouch touch;
   step(touch, onScreen(0.03f, 0.5f, 0.5f));

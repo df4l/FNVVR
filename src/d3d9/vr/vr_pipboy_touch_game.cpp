@@ -269,7 +269,9 @@ namespace dxvk {
     m_point         = m_framePoint;
     m_hasPoint      = m_frameMeasured;
     m_frameMeasured = false;
-    m_point.map     = m_hasPoint && m_mapCalls && shownMap();
+    uint8_t* map    = m_hasPoint && m_mapCalls ? shownMap() : nullptr;
+    m_point.map     = map != nullptr;
+    m_point.marker  = map && field<void*>(map, VrGame::MapMenuHoveredMarker);
     m_picked        = false;
     m_hasRay        = false;
   }

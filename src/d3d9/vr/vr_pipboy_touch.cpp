@@ -344,9 +344,10 @@ namespace dxvk {
 
     if (m_scrolled) {
       slide(point, state);
-    } else if (!m_slid && m_touchTime >= LongPressTime) {
+    } else if (!m_slid && m_touchTime >= LongPressTime && !(m_dragsMap && point.marker)) {
       // Held still: the right mouse button, pressed on this frame and
-      // released on the next
+      // released on the next. Not on a location of the map, which the
+      // lift travels to.
       m_longPressed     = true;
       state.rightButton = true;
       state.haptic      = LongPressHaptic;
