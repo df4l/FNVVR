@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## v1.2.1 (2026-11-30, since v1.2.0 `a6b1b531`)
 
-### Mod compatibility
+### Fixes (reported by Darth-Postal, issues #23, #25, #26)
 
+- **Kill camera None is kept** (#23): choosing None in Settings > Gameplay went back to Player as soon as the menu closed, so kills outside V.A.T.S. still played in slow motion. None now stays None.
+- **Name entry on the mod's keyboard** (#25): Doc Mitchell's name screen shows a black and amber keyboard below the menu, with the question and the name on it, under OpenVR and OpenXR alike. Point a laser at a key and pull the trigger, ENTER confirms. SteamVR's keyboard is no longer used, and OpenXR players no longer need a real keyboard.
+- **Fast travel by touching the map** (#26): a location touched a little long on the world map asked to place a marker instead of travelling. A touch on a location now travels; a long press elsewhere still places your marker. The travel question exists only on the world map, and the location's icon must still be under the finger when you lift it.
+
+### Fixes
+
+- **Reflectron crash**: confirming your character at the Reflectron could crash the game (Windows tester, Quest 3).
 - **Items consumed by hand with Engine Optimizations**: with Engine Optimizations installed (often alongside lStewieAl's Tweaks), aid items from the quick wheel were used at once instead of playing the hand animation. They now play it.
 
 ## v1.2.0 (2026-11-29, since v1.1.0 `afeeaa18`)

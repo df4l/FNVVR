@@ -29,7 +29,7 @@ Releases are pre-releases: see the [releases page](https://github.com/df4l/FNVVR
 **Playing**
 - Sitting, sneaking (stick click or a real crouch), optional room-scale walking, snap or smooth turning.
 - Mini-games in the room: lock, casino games, Caravan, terminals, the vigor tester and the Reflectron, played as on a gamepad (Caravan and the slot machines use your hands). The casino, Caravan and the vigor tester keep the world running around you.
-- Name entry on SteamVR's keyboard, the game's console on a terminal in front of you.
+- Name entry on a keyboard in front of you, the game's console on a terminal.
 - The mod follows the game's language (English and French; other languages through `fnvvr\texts_<language>.txt`), and the game's tutorials describe the VR controls.
 - Compatibility work with xNVSE and about 25 of its plugins. No plugin is ever required: without them the mod behaves exactly as before.
 
