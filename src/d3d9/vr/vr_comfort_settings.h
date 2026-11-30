@@ -18,11 +18,12 @@ namespace dxvk {
    *   game may show the kill in slow motion. Its mode (none, player,
    *   cinematic) is read from iKillCamera:GamePlay into the player when the
    *   player is created; the cinematic mode, the default, plays the kill
-   *   through V.A.T.S. with third-person cameras. The player's mode is set
-   *   to the player camera, the slow motion in first person, through the
-   *   game's own PlayerCharacter::SetKillCamModeCallback, which ends a
-   *   kill camera already running. The INI value is left alone, so the
-   *   game's preference file keeps the user's choice.
+   *   through V.A.T.S. with third-person cameras. That mode is set to the
+   *   player camera, the slow motion in first person, through the game's
+   *   own PlayerCharacter::SetKillCamModeCallback, which ends a kill
+   *   camera already running. No kill camera stays as the player chose it.
+   *   The INI value is left alone, so the game's preference file keeps the
+   *   user's choice.
    * - The third-person view: the game's POV control, or a save made in
    *   third person, asks for it. While the player plays (no menu, no
    *   V.A.T.S. camera, not dead), the game's own

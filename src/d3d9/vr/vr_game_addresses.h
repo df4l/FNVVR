@@ -1501,6 +1501,7 @@ namespace dxvk {
      */
     constexpr uintptr_t PlayerKillCamMode      = 0x7C0;
     constexpr int32_t   KillCamPlayer          = 1;
+    constexpr int32_t   KillCamCinematic       = 2;
     constexpr uintptr_t KillCamModeStoreSite   = 0x00938F73;
     constexpr uint8_t   KillCamModeStore[] = {
       0xB9, 0x7C, 0x08, 0x1E, 0x01, 0xE8, 0x53, 0x45, 0xB0, 0xFF,
