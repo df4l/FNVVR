@@ -26,6 +26,7 @@ namespace dxvk {
     using GetRttiFn   = const void* (__fastcall*)(const void* object, void* unused);
     using IsTopMenuFn = bool (__cdecl*)(uint32_t menuId);
     using TileSetFloatFn = void (__thiscall*)(void* tile, uint32_t trait, float value, bool propagate);
+    using TileGetFloatFn = float (__thiscall*)(void* tile, uint32_t trait);
     using ZoomMapFn   = void (__thiscall*)(void* map, bool in, float factor);
     using PipBoyMouseFn = double (__thiscall*)(void* interfaceManager);
     using PickMenusFn = void* (__fastcall*)(void* interfaceManager, void* unused, bool exactTarget);
@@ -248,6 +249,9 @@ namespace dxvk {
     if (!touch->m_mapCalls)
       Logger::warn("VR: The Pip-Boy map's calls were not found, the finger scrolls it as a list");
 
+    touch->m_mapReadCalls = touch->m_mapCalls
+      && VrGameMemory::matches(VrGame::TileGetFloat, VrGame::TileGetFloatPrologue, sizeof(VrGame::TileGetFloatPrologue));
+
     if (!touch->m_hoverCalls)
       Logger::warn("VR: The interface's tile calls were not found, the last line the finger hovered stays lit");
 
@@ -369,6 +373,46 @@ namespace dxvk {
     m_dragsMap  = true;
     m_mapMouseX = x;
     m_mapMouseY = y;
+  }
+
+
+  void VrPipBoyTouchGame::logMapTouch(const VrPipBoyTouchEnd& end) {
+    uint8_t* shown = m_mapCalls ? shownMap() : nullptr;
+
+    if (end.ended && shown) {
+      static const char* const kinds[] = { "a tap", "a slide", "a long press" };
+      bool world = field<uint32_t>(shown, VrGame::MapMenuPage) == VrGame::MapMenuWorldMapPage;
+
+      Logger::info(str::format("VR: Pip-Boy map touch ended as ", kinds[uint32_t(end.kind)],
+        " on the ", world ? "world" : "local", " map, location hovered: ",
+        field<void*>(shown, VrGame::MapMenuHoveredMarker) ? "yes" : "no",
+        ", slid ", end.slide * 1000.0f, " mm, deepest ", end.depth * 1000.0f,
+        " mm from the glass (below 0 behind it), ", end.time, " s"));
+
+      m_tapCheckFrames = end.kind == VrPipBoyTouchEndKind::Tap && m_mapReadCalls ? TapCheckFrames : 0;
+      return;
+    }
+
+    if (!m_tapCheckFrames || --m_tapCheckFrames)
+      return;
+
+    // The travel question is a message box over the map, which is then no
+    // longer the top menu: the map is read from its instance
+    auto map  = *reinterpret_cast<uint8_t* const*>(VrGame::MapMenuInstance);
+    auto tile = map ? field<void*>(map, VrGame::MapMenuMapTile) : nullptr;
+
+    if (!tile)
+      return;
+
+    auto getFloat = reinterpret_cast<TileGetFloatFn>(VrGame::TileGetFloat);
+    auto start    = reinterpret_cast<const float*>(map + VrGame::MapMenuClickStart);
+    bool question = reinterpret_cast<IsTopMenuFn>(VrGame::IsTopMenu)(VrGame::MessageMenuId);
+
+    Logger::info(str::format("VR: Pip-Boy map after the tap: message box ", question ? "shown" : "not shown",
+      ", page ", field<uint32_t>(map, VrGame::MapMenuPage),
+      ", location hovered: ", field<void*>(map, VrGame::MapMenuHoveredMarker) ? "yes" : "no",
+      ", pressed at ", start[0], ", ", start[1],
+      ", map at ", getFloat(tile, VrGame::TileTraitX), ", ", getFloat(tile, VrGame::TileTraitY)));
   }
 
 

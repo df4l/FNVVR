@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "test.h"
 
 #include "../vr_pipboy_touch.h"
@@ -288,6 +290,36 @@ TEST_CASE(touch_long_press_on_a_location_travels) {
   VrPipBoyTouchState state = step(touch, point);
   CHECK(state.button);
   CHECK(state.aim.kind == VrPipBoyAimKind::Screen);
+}
+
+
+TEST_CASE(touch_end_tells_what_the_touch_became) {
+  // A tap pressed 2 cm behind the glass
+  VrPipBoyTouch tap;
+  CHECK(!step(tap, onMap(0.03f, 0.4f, 0.4f)).ended.ended);
+  CHECK(!step(tap, onMap(0.0f, 0.4f, 0.4f)).ended.ended);
+  CHECK(!step(tap, onMap(-0.02f, 0.4f, 0.4f)).ended.ended);
+
+  VrPipBoyTouchEnd end = step(tap, onMap(0.03f, 0.4f, 0.4f)).ended;
+  CHECK(end.ended);
+  CHECK(end.kind == VrPipBoyTouchEndKind::Tap);
+  CHECK(std::abs(end.depth + 0.02f) < 1e-5f);
+  CHECK(end.slide < 1e-5f);
+
+  // A touch that slid along the map
+  VrPipBoyTouch slide;
+  step(slide, onMap(0.03f, 0.4f, 0.4f));
+  step(slide, onMap(0.0f, 0.4f, 0.4f));
+
+  VrPipBoyTouchPoint moved = onMap(0.0f, 0.4f, 0.4f);
+  moved.plane.x += 0.02f;
+  step(slide, moved);
+
+  moved.distance = 0.03f;
+  end = step(slide, moved).ended;
+  CHECK(end.ended);
+  CHECK(end.kind == VrPipBoyTouchEndKind::Slide);
+  CHECK(std::abs(end.slide - 0.02f) < 1e-4f);
 }
 
 

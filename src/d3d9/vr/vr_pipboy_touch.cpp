@@ -294,6 +294,8 @@ namespace dxvk {
       m_touchStart   = point.plane;
       m_touchTime    = 0.0f;
       m_scrollAnchor = point.plane.y;
+      m_furthest     = 0.0f;
+      m_deepest      = distance;
 
       m_held.kind    = onScreen ? VrPipBoyAimKind::Screen : VrPipBoyAimKind::Button;
       m_held.surface = point.surface;
@@ -325,8 +327,22 @@ namespace dxvk {
         m_tapPoint   = m_touchStart;
       }
 
+      if (m_held.kind == VrPipBoyAimKind::Screen) {
+        state.ended.ended = true;
+        state.ended.kind  = m_scrolled ? VrPipBoyTouchEndKind::Slide
+                          : m_longPressed ? VrPipBoyTouchEndKind::LongPress : VrPipBoyTouchEndKind::Tap;
+        state.ended.slide = m_furthest;
+        state.ended.depth = m_deepest;
+        state.ended.time  = m_touchTime;
+      }
+
       state.aim = m_held;
       return;
+    }
+
+    if (onScreen) {
+      m_furthest = std::max(m_furthest, gap(point.plane, m_touchStart));
+      m_deepest  = std::min(m_deepest, distance);
     }
 
     state.aim = m_held;

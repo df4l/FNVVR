@@ -2107,13 +2107,17 @@ namespace dxvk {
      * frame of the mouse mode from the cursor's highlight box, and
      * MapMenu::DoClick (0x00796FD0) with the map tile's id (2 local, 4
      * world) clicks it. The custom marker is only placed by the right mouse
-     * button (MapMenu::DoIdle 0x0079A130) or the gamepad's X. ida-gog.
+     * button (MapMenu::DoIdle 0x0079A130) or the gamepad's X. In mouse
+     * mode the travel question opens only on the world map and only if the
+     * map tile's x and y still equal kClickStartPos +0x120 (NiPoint2), which
+     * MapMenu::DoDownClick (0x00798480) stores at the press. ida-gog.
      */
     constexpr uint32_t  MapMenuId                = 0x3FF;
     constexpr uintptr_t MapMenuInstance          = 0x011DA368;
     constexpr uintptr_t MapMenuPage              = 0x80;
     constexpr uintptr_t MapMenuMapTile           = 0x84;
     constexpr uintptr_t MapMenuHoveredMarker     = 0xD4;
+    constexpr uintptr_t MapMenuClickStart        = 0x120;
     constexpr uint32_t  MapMenuLocalMapPage      = 32;
     constexpr uint32_t  MapMenuWorldMapPage      = 33;
     constexpr uint32_t  TileDragStartX           = 0xFEA;

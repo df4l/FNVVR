@@ -136,6 +136,30 @@ namespace dxvk {
   };
 
   /**
+   * \brief What a touch of the screen became once lifted
+   */
+  enum class VrPipBoyTouchEndKind : uint32_t {
+    Tap,
+    Slide,
+    LongPress,
+  };
+
+  /**
+   * \brief How a touch of the screen ended, for the diagnostic log
+   */
+  struct VrPipBoyTouchEnd {
+    /// Whether a touch of the screen was lifted this frame
+    bool                  ended = false;
+    VrPipBoyTouchEndKind  kind  = VrPipBoyTouchEndKind::Tap;
+    /// Furthest the finger got along the glass from where it touched, in metres
+    float                 slide = 0.0f;
+    /// Deepest the finger went, in metres in front of the glass
+    float                 depth = 0.0f;
+    /// How long the touch lasted, in seconds
+    float                 time  = 0.0f;
+  };
+
+  /**
    * \brief What the touch does in a frame
    */
   struct VrPipBoyTouchState {
@@ -157,6 +181,8 @@ namespace dxvk {
     VrPipBoyAim aim;
     /// Vibration of the right controller to start now, 0 for none
     float       haptic = 0.0f;
+    /// The touch of the screen lifted this frame, if any
+    VrPipBoyTouchEnd ended;
   };
 
   /**
@@ -241,6 +267,9 @@ namespace dxvk {
     VrVector2   m_touchStart;
     float       m_touchTime    = 0.0f;
     float       m_scrollAnchor = 0.0f;
+    /// Furthest slide and deepest point of the touch, see VrPipBoyTouchEnd
+    float       m_furthest     = 0.0f;
+    float       m_deepest      = 0.0f;
     /// Time since the last tap, and where it touched
     float       m_sinceTap     = DoubleTapTime + 1.0f;
     VrVector2   m_tapPoint;

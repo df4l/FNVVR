@@ -1098,6 +1098,7 @@ namespace dxvk {
       const VrPipBoyTouchState& touch = m_controls.pipBoyTouch();
       m_pipBoyTouch->setAim(touch.aim, touch.cursorActive);
       m_pipBoyTouch->updateMap(touch.dragsMap, touch.zoom);
+      m_pipBoyTouch->logMapTouch(touch.ended);
     }
 
     if (m_terminal)

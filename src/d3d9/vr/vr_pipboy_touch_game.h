@@ -66,6 +66,10 @@ namespace dxvk {
     /// ... in this many rings of \ref TouchSlopDirections points
     constexpr static uint32_t TouchSlopRings      = 3;
     constexpr static uint32_t TouchSlopDirections = 8;
+    /// Frames after a tap's lift before the map's state is logged: the
+    /// button is released on the next one and the click handled in the
+    /// game's frame after it
+    constexpr static uint32_t TapCheckFrames      = 4;
 
     ~VrPipBoyTouchGame();
 
@@ -112,6 +116,17 @@ namespace dxvk {
      * \param [in] zoom Zoom steps, positive zooms in
      */
     void updateMap(bool drags, int32_t zoom);
+
+    /**
+     * \brief Logs how a touch of the map ended and what the game made of it
+     *
+     * Diagnostic of fast travel by touch (issue #26): what the touch
+     * became, then, a few frames after a tap, the map's state that the
+     * travel question depends on (findings/pipboy.md §9.5).
+     *
+     * \param [in] end The touch lifted this frame, if any
+     */
+    void logMapTouch(const VrPipBoyTouchEnd& end);
 
     /**
      * \brief Measures the fingertip on the drawn Pip-Boy
@@ -177,6 +192,10 @@ namespace dxvk {
     double             m_mapMouseX = 0.0;
     double             m_mapMouseY = 0.0;
     bool               m_loggedMap = false;
+    /// Tile::GetFloat was found too, the map's position can be logged
+    bool               m_mapReadCalls = false;
+    /// Frames until the map's state after a tap is logged, 0 for none
+    uint32_t           m_tapCheckFrames = 0;
 
     // Tile::Set was found, the hover's highlight can be taken off
     bool               m_hoverCalls = false;
