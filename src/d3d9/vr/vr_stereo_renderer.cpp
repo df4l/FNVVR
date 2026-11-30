@@ -336,7 +336,8 @@ namespace dxvk {
     }
 
     if (VrGameTextEdit::install())
-      renderer->m_textFieldKeyboard = std::make_unique<VrTextFieldKeyboard>(backend, *renderer->m_painter, texts);
+      renderer->m_textFieldKeyboard = std::make_unique<VrTextFieldKeyboard>(
+        *renderer->m_painter, backend, renderer->m_gameImages, texts);
 
     renderer->m_handPick = VrHandActivatePick::install();
 
@@ -1073,7 +1074,6 @@ namespace dxvk {
 
     if (m_textFieldKeyboard) {
       m_textFieldKeyboard->update(head, m_controls.terminalPointer(), terminal != nullptr, dt);
-      m_controls.setSystemKeyboardShown(m_textFieldKeyboard->shown());
 
       if (!terminal)
         terminal = m_textFieldKeyboard->placement();

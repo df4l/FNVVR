@@ -4,9 +4,10 @@
 #include "../../util/log/log.h"
 
 #include "vr_console_terminal.h"
+#include "vr_game_addresses.h"
 #include "vr_game_console.h"
+#include "vr_game_file.h"
 #include "vr_math.h"
-#include "vr_terminal_files.h"
 #include "vr_terminal_keyboard.h"
 
 namespace dxvk {
@@ -19,6 +20,18 @@ namespace dxvk {
     // A light tick in the hand that typed a key
     constexpr float   KeyHaptic         = 0.15f;
     constexpr int64_t KeyHapticDuration = 15'000'000;
+
+    // The keyboard of the world's terminals and the terminal font (font 5),
+    // see findings/console.md §7
+    constexpr char KeyboardTexture[] = "Data\\Textures\\Terminals\\terminal01.dds";
+    constexpr char FontFile[]        = "Data\\Textures\\Fonts\\Fixedsys_Comp_uniform_width.fnt";
+    constexpr char FontTexture[]     = "Data\\Textures\\Fonts\\Fixedsys_Comp_uniform_width_0_Lod_A.dds";
+
+    bool readImage(const char* path, VrImage& image) {
+      std::vector<uint8_t> data;
+      return VrGameFile::read(path, VrGame::ArchiveTextures, data)
+          && vrDecodeDds(data.data(), data.size(), image);
+    }
 
   }
 
@@ -180,8 +193,15 @@ namespace dxvk {
 
 
   bool VrConsoleTerminal::load() {
-    VrImage keyboard;
-    m_loaded = vrLoadTerminalImage(m_texts, m_image, keyboard);
+    std::vector<uint8_t> font;
+    VrBitmapFont metrics;
+    VrImage keyboard, glyphs;
+
+    m_loaded = VrGameFile::read(FontFile, VrGame::ArchiveTextures, font)
+      && metrics.parse(font.data(), font.size())
+      && readImage(FontTexture, glyphs)
+      && readImage(KeyboardTexture, keyboard)
+      && m_image.initialize(keyboard, metrics, glyphs, m_texts);
 
     if (m_loaded && !m_modelImage.initialize(keyboard))
       m_modelFailed = true;

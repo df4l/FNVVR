@@ -70,7 +70,8 @@ namespace dxvk {
    */
   struct VrTerminalKey {
     VrTerminalKeyKind kind;
-    /// Where the key is drawn on the terminal texture
+    /// Where the key is drawn: in texels of the terminal texture for the
+    /// console's keyboard, in pixels of its image for VrFieldKeyboard
     VrTexelRect       rect;
     /// Character typed, for VrTerminalKeyKind::Char
     char              lower;

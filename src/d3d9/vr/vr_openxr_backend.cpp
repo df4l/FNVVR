@@ -1488,22 +1488,6 @@ namespace dxvk {
   }
 
 
-  bool VrOpenXrBackend::showKeyboard(const VrKeyboardRequest& request) {
-    // OpenXR has no text keyboard (only Meta's runtime has an extension for one)
-    return false;
-  }
-
-
-  void VrOpenXrBackend::hideKeyboard() {
-
-  }
-
-
-  VrKeyboardEvent VrOpenXrBackend::takeKeyboardEvent(std::string& typed) {
-    return VrKeyboardEvent::None;
-  }
-
-
   void VrOpenXrBackend::measureFrame(double waitStart, double waitEnd) {
     const FrameClock& frame = m_frameClock;
     double periodMs = double(m_frameState.predictedDisplayPeriod) * 1e-6;

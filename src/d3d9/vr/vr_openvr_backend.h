@@ -121,12 +121,6 @@ namespace dxvk {
 
     void fadeView(float seconds, float opacity) override;
 
-    bool showKeyboard(const VrKeyboardRequest& request) override;
-
-    void hideKeyboard() override;
-
-    VrKeyboardEvent takeKeyboardEvent(std::string& typed) override;
-
   private:
 
     struct Runtime;
@@ -333,11 +327,6 @@ namespace dxvk {
     // One overlay per hand for its laser, created when it is first shown
     std::array<Pointer, VrHandCount>  m_pointers;
     std::vector<uint8_t>              m_pointerImage;
-
-    // The runtime's keyboard, while this backend shows it
-    bool                              m_keyboardShown = false;
-    VrKeyboardEvent                   m_keyboardEvent = VrKeyboardEvent::None;
-    std::string                       m_keyboardTyped;
 
     // Each step of the first frame is logged once, so that a failure
     // inside the runtime can be located from the log

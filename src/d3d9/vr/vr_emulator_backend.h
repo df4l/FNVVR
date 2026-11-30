@@ -119,15 +119,6 @@ namespace dxvk {
     void fadeView(float seconds, float opacity) override;
 
     /**
-     * \brief Shows no keyboard: the computer's keyboard types in the game
-     */
-    bool showKeyboard(const VrKeyboardRequest& request) override;
-
-    void hideKeyboard() override;
-
-    VrKeyboardEvent takeKeyboardEvent(std::string& typed) override;
-
-    /**
      * \brief Sets the keyboard and mouse input applied on the next frame
      */
     void setInput(const VrEmulatorInput& input);

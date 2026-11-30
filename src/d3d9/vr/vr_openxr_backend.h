@@ -47,8 +47,7 @@ namespace dxvk {
    * What OpenVR's compositor draws itself is drawn with quads too: the
    * lasers (one swapchain filled with their colour) and the fade (a black
    * quad over the eyes, under the panels). The launcher's panel session
-   * creates a Vulkan device of its own (VrXrVulkanDevice). OpenXR has no
-   * text keyboard: showKeyboard fails, as with a runtime without one.
+   * creates a Vulkan device of its own (VrXrVulkanDevice).
    */
   class VrOpenXrBackend : public IVRBackend {
 
@@ -109,12 +108,6 @@ namespace dxvk {
     void applyHaptic(VrHand hand, float amplitude, int64_t durationNs) override;
 
     void fadeView(float seconds, float opacity) override;
-
-    bool showKeyboard(const VrKeyboardRequest& request) override;
-
-    void hideKeyboard() override;
-
-    VrKeyboardEvent takeKeyboardEvent(std::string& typed) override;
 
   private:
 

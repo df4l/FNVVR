@@ -101,9 +101,6 @@ namespace dxvk {
     constexpr std::array<const char*, VrHandCount> PointerOverlayNames = { "Left laser", "Right laser" };
     constexpr uint32_t PointerSortOrder = VrPanelCount;
 
-    // Opaque value the runtime gives back with the keyboard's events
-    constexpr uint64_t KeyboardUserValue = 0x464E5652; // "FNVR"
-
     // The laser's image: a few texels across, with soft edges, in the
     // amber of the Pip-Boy's screen. Its height is stretched to the
     // laser's length with the texel aspect.
@@ -773,28 +770,6 @@ namespace dxvk {
 
       if (event.eventType == vr::VREvent_IpdChanged)
         Logger::info(str::format("VR: The IPD changed to ", event.data.ipd.ipdMeters * 1000.0f, " mm"));
-
-      // The keyboard's own events, not those of a keyboard shown for an overlay
-      bool ownKeyboard = m_keyboardShown && event.data.keyboard.overlayHandle == vr::k_ulOverlayHandleInvalid;
-
-      if (event.eventType == vr::VREvent_KeyboardCharInput && ownKeyboard) {
-        const char* input = event.data.keyboard.cNewInput;
-        m_keyboardTyped.append(input, strnlen(input, sizeof(event.data.keyboard.cNewInput)));
-      }
-
-      // Done closes the keyboard too, its close event follows
-      if (event.eventType == vr::VREvent_KeyboardDone && m_keyboardShown) {
-        m_keyboardShown = false;
-        m_keyboardEvent = VrKeyboardEvent::Done;
-      }
-
-      if (event.eventType == vr::VREvent_KeyboardClosed_Global && m_keyboardShown
-       && event.data.keyboard.overlayHandle == vr::k_ulOverlayHandleInvalid) {
-        m_keyboardShown = false;
-
-        if (m_keyboardEvent == VrKeyboardEvent::None)
-          m_keyboardEvent = VrKeyboardEvent::Closed;
-      }
     }
   }
 
@@ -1519,49 +1494,6 @@ namespace dxvk {
 
     m_runtime->compositor->FadeToColor(std::max(0.0f, seconds), 0.0f, 0.0f, 0.0f,
       std::max(0.0f, std::min(1.0f, opacity)));
-  }
-
-
-  bool VrOpenVrBackend::showKeyboard(const VrKeyboardRequest& request) {
-    if (m_state != VrSessionState::Running || !m_runtime || !m_runtime->overlay)
-      return false;
-
-    // Minimal: each key is sent as it is pressed, and the application's
-    // field shows the text. Not modal, so that a click beside it does not
-    // close it.
-    vr::EVROverlayError error = m_runtime->overlay->ShowKeyboard(
-      vr::k_EGamepadTextInputModeNormal, vr::k_EGamepadTextInputLineModeSingleLine, vr::KeyboardFlag_Minimal,
-      request.description.c_str(), request.maxLength, "", KeyboardUserValue);
-
-    if (error != vr::VROverlayError_None) {
-      Logger::warn(str::format("VR: SteamVR could not show its keyboard, error ", int32_t(error)));
-      return false;
-    }
-
-    m_keyboardShown = true;
-    m_keyboardEvent = VrKeyboardEvent::None;
-    m_keyboardTyped.clear();
-    return true;
-  }
-
-
-  void VrOpenVrBackend::hideKeyboard() {
-    if (!m_keyboardShown)
-      return;
-
-    m_keyboardShown = false;
-    m_keyboardEvent = VrKeyboardEvent::None;
-    m_runtime->overlay->HideKeyboard();
-  }
-
-
-  VrKeyboardEvent VrOpenVrBackend::takeKeyboardEvent(std::string& typed) {
-    VrKeyboardEvent event = m_keyboardEvent;
-    m_keyboardEvent = VrKeyboardEvent::None;
-
-    typed = std::move(m_keyboardTyped);
-    m_keyboardTyped.clear();
-    return event;
   }
 
 }
