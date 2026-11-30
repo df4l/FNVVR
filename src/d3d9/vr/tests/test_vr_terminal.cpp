@@ -258,6 +258,45 @@ TEST_CASE(terminal_keyboard_codes_follow_shift_and_caps_lock) {
 }
 
 
+TEST_CASE(terminal_keyboard_press_releases_shift_after_a_character) {
+  bool shift    = false;
+  bool capsLock = false;
+
+  uint32_t count = 0;
+  const VrTerminalKey* keys = VrTerminalKeyboard::keys(count);
+  int32_t shiftKey = -1;
+  int32_t capsKey  = -1;
+  int32_t closeKey = -1;
+
+  for (uint32_t i = 0; i < count; i++) {
+    if (keys[i].kind == VrTerminalKeyKind::Shift && shiftKey < 0)
+      shiftKey = int32_t(i);
+    if (keys[i].kind == VrTerminalKeyKind::CapsLock)
+      capsKey = int32_t(i);
+    if (keys[i].kind == VrTerminalKeyKind::Close && closeKey < 0)
+      closeKey = int32_t(i);
+  }
+
+  CHECK(shiftKey >= 0 && capsKey >= 0 && closeKey >= 0);
+
+  const VrTerminalKey& a = keyAt(findChar('a'));
+
+  CHECK(VrTerminalKeyboard::press(keyAt(shiftKey), shift, capsLock) == 0);
+  CHECK(shift);
+  CHECK(VrTerminalKeyboard::press(a, shift, capsLock) == uint32_t('A'));
+  CHECK(!shift);
+  CHECK(VrTerminalKeyboard::press(a, shift, capsLock) == uint32_t('a'));
+
+  CHECK(VrTerminalKeyboard::press(keyAt(capsKey), shift, capsLock) == 0);
+  CHECK(capsLock);
+  CHECK(VrTerminalKeyboard::press(a, shift, capsLock) == uint32_t('A'));
+  CHECK(capsLock);
+
+  CHECK(VrTerminalKeyboard::press(keyAt(findLabel("BACK")), shift, capsLock) == VrConsoleKey::Backspace);
+  CHECK(VrTerminalKeyboard::press(keyAt(closeKey), shift, capsLock) == 0);
+}
+
+
 TEST_CASE(dds_decodes_dxt1) {
   // One block: white and black end points; the first pixel takes white,
   // the second black, the third white again, the others the darker of

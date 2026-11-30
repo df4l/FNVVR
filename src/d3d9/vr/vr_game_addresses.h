@@ -1501,6 +1501,7 @@ namespace dxvk {
      */
     constexpr uintptr_t PlayerKillCamMode      = 0x7C0;
     constexpr int32_t   KillCamPlayer          = 1;
+    constexpr int32_t   KillCamCinematic       = 2;
     constexpr uintptr_t KillCamModeStoreSite   = 0x00938F73;
     constexpr uint8_t   KillCamModeStore[] = {
       0xB9, 0x7C, 0x08, 0x1E, 0x01, 0xE8, 0x53, 0x45, 0xB0, 0xFF,
@@ -2100,12 +2101,23 @@ namespace dxvk {
      * MapMenu::ZoomMap (__thiscall: bool in, float factor) zooms, by 1.1 per
      * wheel notch (MapMenu::DoWheelMove 0x0079C530).
      * InterfaceManager::GetPipboyMouseX/Y (__thiscall, return a double) give
-     * the point of the Pip-Boy's pick in menu units. ida-gog.
+     * the point of the Pip-Boy's pick in menu units. pMapMarker +0xD4 is the
+     * location marker under the map's cursor, which a click on the map
+     * travels to: MapMenu::DetectHoveredMarker (0x00799DC0) sets it every
+     * frame of the mouse mode from the cursor's highlight box, and
+     * MapMenu::DoClick (0x00796FD0) with the map tile's id (2 local, 4
+     * world) clicks it. The custom marker is only placed by the right mouse
+     * button (MapMenu::DoIdle 0x0079A130) or the gamepad's X. In mouse
+     * mode the travel question opens only on the world map and only if the
+     * map tile's x and y still equal kClickStartPos +0x120 (NiPoint2), which
+     * MapMenu::DoDownClick (0x00798480) stores at the press. ida-gog.
      */
     constexpr uint32_t  MapMenuId                = 0x3FF;
     constexpr uintptr_t MapMenuInstance          = 0x011DA368;
     constexpr uintptr_t MapMenuPage              = 0x80;
     constexpr uintptr_t MapMenuMapTile           = 0x84;
+    constexpr uintptr_t MapMenuHoveredMarker     = 0xD4;
+    constexpr uintptr_t MapMenuClickStart        = 0x120;
     constexpr uint32_t  MapMenuLocalMapPage      = 32;
     constexpr uint32_t  MapMenuWorldMapPage      = 33;
     constexpr uint32_t  TileDragStartX           = 0xFEA;

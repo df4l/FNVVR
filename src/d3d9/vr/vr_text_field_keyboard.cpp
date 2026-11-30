@@ -1,95 +1,133 @@
+#include <algorithm>
+#include <cmath>
+
 #include "../../util/log/log.h"
-#include "../../util/util_string.h"
 
 #include "vr_game_text_edit.h"
-#include "vr_terminal_keyboard.h"
+#include "vr_math.h"
 #include "vr_text_field_keyboard.h"
 
 namespace dxvk {
 
   namespace {
 
-    // Characters the keyboard takes at most; the game cuts the text
-    // further to the width of its field
-    constexpr uint32_t MaxTextLength = 64;
+    // Steepest the keyboard tilts back to face the eyes, in radians (45 degrees)
+    constexpr float MaxPitch = 0.7853982f;
+
+    // A light tick in the hand that typed a key
+    constexpr float   KeyHaptic         = 0.15f;
+    constexpr int64_t KeyHapticDuration = 15'000'000;
 
   }
 
 
-  VrTextFieldKeyboard::VrTextFieldKeyboard(IVRBackend& backend)
-  : m_backend(backend) { }
+  VrTextFieldKeyboard::VrTextFieldKeyboard(VrPainter& painter, IVRBackend& backend, VrGameImages& images, const VrTexts& texts)
+  : m_backend(backend), m_images(images), m_panel(painter, backend, VrPanelId::Terminal),
+    m_list(VrFieldKeyboard::Width, VrFieldKeyboard::Height) {
+    m_placement.width  = Width;
+    m_placement.height = Width * float(VrFieldKeyboard::Height) / float(VrFieldKeyboard::Width);
 
+    uint32_t count = 0;
+    const VrTerminalKey* keys = VrFieldKeyboard::keys(count);
+    m_labels.resize(count);
 
-  VrTextFieldKeyboard::~VrTextFieldKeyboard() {
-    if (m_entry.shown())
-      m_backend.hideKeyboard();
-  }
-
-
-  void VrTextFieldKeyboard::update(float dt) {
-    std::string typed;
-    VrKeyboardEvent event = m_backend.takeKeyboardEvent(typed);
-
-    bool open   = VrGameTextEdit::isOpen();
-    bool typing = open && m_entry.shown();
-
-    VrTextEntryStep step = m_entry.update(open, VrGameTextEdit::keysPending(), event, dt);
-
-    // The keys pressed up to the confirmation or the close go in first
-    if (typing)
-      type(typed, step == VrTextEntryStep::Confirm);
-
-    switch (step) {
-      case VrTextEntryStep::Show:
-        show();
-        break;
-
-      case VrTextEntryStep::Hide:
-        m_backend.hideKeyboard();
-        break;
-
-      case VrTextEntryStep::Confirm:
-      case VrTextEntryStep::None:
-        break;
+    for (uint32_t i = 0; i < count; i++) {
+      if (keys[i].label && keys[i].label[0])
+        m_labels[i] = texts.text((std::string("key.") + keys[i].label).c_str(), keys[i].label);
     }
   }
 
 
-  void VrTextFieldKeyboard::show() {
-    std::string title;
-    std::string text;
-    VrGameTextEdit::read(title, text);
-
-    VrKeyboardRequest request;
-    request.description = vrUtf8FromGameText(title);
-    request.maxLength   = MaxTextLength;
-
-    if (!m_backend.showKeyboard(request)) {
-      m_entry.refuse();
-      Logger::warn("VR: The runtime's keyboard cannot be shown, the text field is typed in with a keyboard");
+  void VrTextFieldKeyboard::update(const VrPose& head, const VrPointerState& pointer, bool consoleShown, float dt) {
+    if (m_failed || consoleShown || !VrGameTextEdit::isOpen()) {
+      m_panel.hide();
       return;
     }
 
-    Logger::info("VR: The runtime's keyboard is shown for the game's text field");
+    if (!m_panel.shown())
+      open(head, pointer);
+
+    int32_t hovered = pointer.cursorActive ? VrFieldKeyboard::findKey(pointer.cursor) : -1;
+
+    // A key types when the trigger is pressed on it
+    bool pressed = pointer.button && !m_button;
+    m_button = pointer.button;
+
+    if (pressed && hovered >= 0)
+      press(hovered, pointer);
+
+    m_blinkTime += dt;
+    m_pressTime  = std::max(m_pressTime - dt, 0.0f);
+
+    if (m_pressTime <= 0.0f)
+      m_view.pressedKey = -1;
+
+    m_view.hoveredKey  = hovered;
+    m_view.cursorShown = std::fmod(m_blinkTime, 2.0f * BlinkTime) < BlinkTime;
+    VrGameTextEdit::read(m_view.title, m_view.text);
+
+    if (!draw()) {
+      Logger::err("VR: Failed to draw the text field's keyboard, the field cannot be typed in");
+      m_failed = true;
+      m_panel.hide();
+    }
   }
 
 
-  void VrTextFieldKeyboard::type(const std::string& typed, bool confirm) {
-    std::vector<uint32_t> keys = vrTextEntryKeys(typed);
+  void VrTextFieldKeyboard::open(const VrPose& head, const VrPointerState& pointer) {
+    // In front of the eyes, lowered and tilted back to face them as on a
+    // desk, below the menu that shows the field
+    VrVector3 centre = vrComputePanelPose(head, Distance).position;
+    centre.y -= Drop;
 
-    if (confirm)
-      keys.push_back(VrConsoleKey::Enter);
+    m_placement.pose = vrComputePanelPoseTowards(head, centre, Distance, MaxPitch);
+    m_button    = pointer.button;
+    m_pressTime = 0.0f;
+    m_blinkTime = 0.0f;
+    m_view      = VrFieldKeyboardView();
+    m_viewDrawn = false;
 
-    if (!keys.empty())
-      VrGameTextEdit::pressKeys(keys);
+    if (!m_logged) {
+      Logger::info("VR: The mod's keyboard is shown for the game's text field");
+      m_logged = true;
+    }
+  }
 
-    if (!keys.empty() && !m_loggedTyping) {
-      Logger::info("VR: The keyboard's keys are typed in the game's text field as they are pressed");
-      m_loggedTyping = true;
+
+  void VrTextFieldKeyboard::press(int32_t index, const VrPointerState& pointer) {
+    uint32_t count = 0;
+    const VrTerminalKey& key = VrFieldKeyboard::keys(count)[index];
+
+    if (uint32_t typed = VrTerminalKeyboard::press(key, m_view.shift, m_view.capsLock))
+      VrGameTextEdit::pressKeys({ typed });
+
+    // The cursor stays lit while typing
+    m_blinkTime = 0.0f;
+    m_pressTime = PressTime;
+    m_view.pressedKey = index;
+
+    for (uint32_t i = 0; i < VrHandCount; i++) {
+      if (pointer.beams[i].active)
+        m_backend.applyHaptic(VrHand(i), KeyHaptic, KeyHapticDuration);
+    }
+  }
+
+
+  bool VrTextFieldKeyboard::draw() {
+    if (m_viewDrawn && m_view == m_drawnView && m_panel.shown())
+      return true;
+
+    if (!m_viewDrawn || m_view != m_drawnView) {
+      vrPaintFieldKeyboard(m_list, m_view, m_labels, VrGameImages::hudColour(), m_images.font());
+
+      if (!m_panel.paint(m_list))
+        return false;
+
+      m_drawnView = m_view;
+      m_viewDrawn = true;
     }
 
-    if (confirm)
-      Logger::info("VR: The keyboard is confirmed, the game's text field is entered");
+    return m_panel.show(m_placement.pose, Width);
   }
 
 }

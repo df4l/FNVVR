@@ -336,7 +336,8 @@ namespace dxvk {
     }
 
     if (VrGameTextEdit::install())
-      renderer->m_textFieldKeyboard = std::make_unique<VrTextFieldKeyboard>(backend);
+      renderer->m_textFieldKeyboard = std::make_unique<VrTextFieldKeyboard>(
+        *renderer->m_painter, backend, renderer->m_gameImages, texts);
 
     renderer->m_handPick = VrHandActivatePick::install();
 
@@ -1060,14 +1061,27 @@ namespace dxvk {
       m_menuScenes.leaveToEyes(m_minigames->menuId(), m_minigames->showsRenderedMenu());
     }
 
+    VrPose head;
+    head.position.y = DefaultHeadHeight;
+
+    if (m_hasHeadPose)
+      head = m_headPose;
+
+    // The console's terminal and the text field's keyboard share the
+    // lasers' terminal panel, the console first; the text field's keyboard
+    // reads what the lasers did on it in the last update
+    const VrPanelPlacement* terminal = m_terminal ? m_terminal->placement() : nullptr;
+
     if (m_textFieldKeyboard) {
-      m_textFieldKeyboard->update(dt);
-      m_controls.setSystemKeyboardShown(m_textFieldKeyboard->shown());
+      m_textFieldKeyboard->update(head, m_controls.terminalPointer(), terminal != nullptr, dt);
+
+      if (!terminal)
+        terminal = m_textFieldKeyboard->placement();
     }
 
     m_controls.setDialogueShown(stereo && m_dialogueSpeaker);
     m_controls.setCompanionWheelShown(stereo && VrMenuCursor::companionWheelShown());
-    m_controls.setTerminalPanel(m_terminal ? m_terminal->placement() : nullptr);
+    m_controls.setTerminalPanel(terminal);
 
     // The fingertip measured on the Pip-Boy drawn in the previous frame;
     // a menu over the Pip-Boy is pointed at with the lasers
@@ -1084,18 +1098,11 @@ namespace dxvk {
       const VrPipBoyTouchState& touch = m_controls.pipBoyTouch();
       m_pipBoyTouch->setAim(touch.aim, touch.cursorActive);
       m_pipBoyTouch->updateMap(touch.dragsMap, touch.zoom);
+      m_pipBoyTouch->logMapTouch(touch.ended);
     }
 
-    if (!m_terminal)
-      return;
-
-    VrPose head;
-    head.position.y = DefaultHeadHeight;
-
-    if (m_hasHeadPose)
-      head = m_headPose;
-
-    m_terminal->update(head, stereo, m_controls.terminalPointer(), m_controls.terminalBack(), dt);
+    if (m_terminal)
+      m_terminal->update(head, stereo, m_controls.terminalPointer(), m_controls.terminalBack(), dt);
   }
 
 

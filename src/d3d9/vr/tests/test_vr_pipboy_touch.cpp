@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "test.h"
 
 #include "../vr_pipboy_touch.h"
@@ -262,6 +264,76 @@ TEST_CASE(touch_long_press_is_the_right_button) {
   CHECK(!state.button);
   state = step(touch, onScreen(0.03f, 0.3f, 0.3f));
   CHECK(!state.button);
+}
+
+
+TEST_CASE(touch_long_press_on_a_location_travels) {
+  VrPipBoyTouch touch;
+  VrPipBoyTouchPoint point = onMap(0.03f, 0.4f, 0.4f);
+  point.marker = true;
+  step(touch, point);
+
+  point.distance = 0.0f;
+  step(touch, point);
+
+  // Held well past a long press, pushed behind the glass
+  point.distance = -0.02f;
+
+  for (uint32_t i = 0; i < 90; i++) {
+    VrPipBoyTouchState state = step(touch, point);
+    CHECK(!state.rightButton);
+    CHECK(!state.button);
+  }
+
+  // Lifted: a click where it touched, as a tap
+  point.distance = 0.03f;
+  VrPipBoyTouchState state = step(touch, point);
+  CHECK(state.button);
+  CHECK(state.aim.kind == VrPipBoyAimKind::Screen);
+}
+
+
+TEST_CASE(touch_end_tells_what_the_touch_became) {
+  // A tap pressed 2 cm behind the glass
+  VrPipBoyTouch tap;
+  CHECK(!step(tap, onMap(0.03f, 0.4f, 0.4f)).ended.ended);
+  CHECK(!step(tap, onMap(0.0f, 0.4f, 0.4f)).ended.ended);
+  CHECK(!step(tap, onMap(-0.02f, 0.4f, 0.4f)).ended.ended);
+
+  VrPipBoyTouchEnd end = step(tap, onMap(0.03f, 0.4f, 0.4f)).ended;
+  CHECK(end.ended);
+  CHECK(end.kind == VrPipBoyTouchEndKind::Tap);
+  CHECK(std::abs(end.depth + 0.02f) < 1e-5f);
+  CHECK(end.slide < 1e-5f);
+
+  // A touch that slid along the map
+  VrPipBoyTouch slide;
+  step(slide, onMap(0.03f, 0.4f, 0.4f));
+  step(slide, onMap(0.0f, 0.4f, 0.4f));
+
+  VrPipBoyTouchPoint moved = onMap(0.0f, 0.4f, 0.4f);
+  moved.plane.x += 0.02f;
+  step(slide, moved);
+
+  moved.distance = 0.03f;
+  end = step(slide, moved).ended;
+  CHECK(end.ended);
+  CHECK(end.kind == VrPipBoyTouchEndKind::Slide);
+  CHECK(std::abs(end.slide - 0.02f) < 1e-4f);
+}
+
+
+TEST_CASE(touch_long_press_off_locations_places_a_marker) {
+  VrPipBoyTouch touch;
+  step(touch, onMap(0.03f, 0.4f, 0.4f));
+  step(touch, onMap(0.0f, 0.4f, 0.4f));
+
+  uint32_t rightPresses = 0;
+
+  for (uint32_t i = 0; i < 90; i++)
+    rightPresses += step(touch, onMap(-0.005f, 0.4f, 0.4f)).rightButton ? 1 : 0;
+
+  CHECK(rightPresses == 1);
 }
 
 

@@ -102,6 +102,8 @@ namespace dxvk {
     float     buttonDistance = 0.0f;
     /// Whether the screen shows a map, which a slide drags
     bool      map = false;
+    /// Whether the map's cursor is on a location, which a tap travels to
+    bool      marker = false;
   };
 
   /**
@@ -134,6 +136,30 @@ namespace dxvk {
   };
 
   /**
+   * \brief What a touch of the screen became once lifted
+   */
+  enum class VrPipBoyTouchEndKind : uint32_t {
+    Tap,
+    Slide,
+    LongPress,
+  };
+
+  /**
+   * \brief How a touch of the screen ended, for the diagnostic log
+   */
+  struct VrPipBoyTouchEnd {
+    /// Whether a touch of the screen was lifted this frame
+    bool                  ended = false;
+    VrPipBoyTouchEndKind  kind  = VrPipBoyTouchEndKind::Tap;
+    /// Furthest the finger got along the glass from where it touched, in metres
+    float                 slide = 0.0f;
+    /// Deepest the finger went, in metres in front of the glass
+    float                 depth = 0.0f;
+    /// How long the touch lasted, in seconds
+    float                 time  = 0.0f;
+  };
+
+  /**
    * \brief What the touch does in a frame
    */
   struct VrPipBoyTouchState {
@@ -155,6 +181,8 @@ namespace dxvk {
     VrPipBoyAim aim;
     /// Vibration of the right controller to start now, 0 for none
     float       haptic = 0.0f;
+    /// The touch of the screen lifted this frame, if any
+    VrPipBoyTouchEnd ended;
   };
 
   /**
@@ -170,9 +198,12 @@ namespace dxvk {
    *
    * A touch held still for \ref LongPressTime is the right mouse button,
    * as on a phone's long press: the PC game drops the item under it and
-   * places a marker on the map. On a map, a slide drags the map instead of
-   * scrolling, and a slide that starts with a second tap, within
-   * \ref DoubleTapTime of the first, zooms it: down zooms in, up zooms out.
+   * places a marker on the map. On a location of the map it stays a tap:
+   * a finger pressed in a little deep is slow to come back out of the
+   * glass, and travelling is what a location is touched for. On a map, a
+   * slide drags the map instead of scrolling, and a slide that starts with
+   * a second tap, within \ref DoubleTapTime of the first, zooms it: down
+   * zooms in, up zooms out.
    *
    * The finger keeps the cursor until a gamepad menu button or the
    * navigation stick is used, so that the gamepad's highlight does not come
@@ -236,6 +267,9 @@ namespace dxvk {
     VrVector2   m_touchStart;
     float       m_touchTime    = 0.0f;
     float       m_scrollAnchor = 0.0f;
+    /// Furthest slide and deepest point of the touch, see VrPipBoyTouchEnd
+    float       m_furthest     = 0.0f;
+    float       m_deepest      = 0.0f;
     /// Time since the last tap, and where it touched
     float       m_sinceTap     = DoubleTapTime + 1.0f;
     VrVector2   m_tapPoint;
