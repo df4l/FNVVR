@@ -209,6 +209,12 @@ namespace dxvk {
     if (VrMenuScenes::movesRenderedMenu())
       return;
 
+    // RenderPipBoy reads the current rendered menu's camera without a check.
+    // The rendered-menu render took the screen from the menu current when it
+    // started, which does not mean one is still current here.
+    if (!game<PointerFn>(VrGame::GetCurrentRenderedMenu)())
+      return;
+
     VrVector3 shift;
 
     if (!g_pipBoyRender || !g_pipBoyRender->m_screenPass || !firstPersonShift(shift)) {
