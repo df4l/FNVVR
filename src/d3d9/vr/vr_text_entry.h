@@ -81,6 +81,13 @@ namespace dxvk {
       return m_state == State::Shown;
     }
 
+    /**
+     * \brief Whether the runtime could not show the keyboard for this field
+     */
+    bool refused() const {
+      return m_state == State::Refused;
+    }
+
   private:
 
     enum class State : uint32_t {

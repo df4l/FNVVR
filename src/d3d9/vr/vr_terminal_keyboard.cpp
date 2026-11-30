@@ -129,4 +129,33 @@ namespace dxvk {
     return uint32_t(uint8_t(shifted ? key.upper : key.lower));
   }
 
+
+  uint32_t VrTerminalKeyboard::press(const VrTerminalKey& key, bool& shift, bool& capsLock) {
+    uint32_t typed = 0;
+
+    switch (key.kind) {
+      case VrTerminalKeyKind::Char:
+        typed = code(key, isShifted(key, shift, capsLock));
+        shift = false;
+        break;
+
+      case VrTerminalKeyKind::Edit:
+        typed = code(key, false);
+        break;
+
+      case VrTerminalKeyKind::Shift:
+        shift = !shift;
+        break;
+
+      case VrTerminalKeyKind::CapsLock:
+        capsLock = !capsLock;
+        break;
+
+      case VrTerminalKeyKind::Close:
+        break;
+    }
+
+    return typed;
+  }
+
 }

@@ -16,8 +16,8 @@ namespace dxvk {
   }
 
 
-  VrTextFieldKeyboard::VrTextFieldKeyboard(IVRBackend& backend)
-  : m_backend(backend) { }
+  VrTextFieldKeyboard::VrTextFieldKeyboard(IVRBackend& backend, VrPainter& painter, const VrTexts& texts)
+  : m_backend(backend), m_panel(painter, backend, texts) { }
 
 
   VrTextFieldKeyboard::~VrTextFieldKeyboard() {
@@ -26,7 +26,7 @@ namespace dxvk {
   }
 
 
-  void VrTextFieldKeyboard::update(float dt) {
+  void VrTextFieldKeyboard::update(const VrPose& head, const VrPointerState& pointer, bool consoleShown, float dt) {
     std::string typed;
     VrKeyboardEvent event = m_backend.takeKeyboardEvent(typed);
 
@@ -52,6 +52,34 @@ namespace dxvk {
       case VrTextEntryStep::None:
         break;
     }
+
+    updatePanel(open, head, pointer, consoleShown, dt);
+  }
+
+
+  void VrTextFieldKeyboard::updatePanel(
+          bool              open,
+    const VrPose&           head,
+    const VrPointerState&   pointer,
+          bool              consoleShown,
+          float             dt) {
+    if (!open || !m_entry.refused() || consoleShown) {
+      m_panel.hide();
+      return;
+    }
+
+    std::vector<uint32_t> keys;
+
+    if (!m_panel.update(head, pointer, dt, keys))
+      return;
+
+    if (!m_loggedPanel) {
+      Logger::info("VR: The console's keyboard is shown for the game's text field");
+      m_loggedPanel = true;
+    }
+
+    if (!keys.empty())
+      VrGameTextEdit::pressKeys(keys);
   }
 
 
@@ -66,7 +94,7 @@ namespace dxvk {
 
     if (!m_backend.showKeyboard(request)) {
       m_entry.refuse();
-      Logger::warn("VR: The runtime's keyboard cannot be shown, the text field is typed in with a keyboard");
+      Logger::warn("VR: The runtime's keyboard cannot be shown, the console's keyboard stands in for it");
       return;
     }
 

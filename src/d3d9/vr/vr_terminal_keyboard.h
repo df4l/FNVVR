@@ -133,6 +133,19 @@ namespace dxvk {
      * \param [in] shifted Whether the key is shifted, see isShifted
      */
     static uint32_t code(const VrTerminalKey& key, bool shifted);
+
+    /**
+     * \brief Types a key
+     *
+     * Shift and Caps Lock switch their state and send nothing; a character
+     * releases Shift. Close sends nothing either, the caller handles it.
+     *
+     * \param [in] key The key pressed
+     * \param [in,out] shift Whether Shift is on
+     * \param [in,out] capsLock Whether Caps Lock is on
+     * \returns The character or VrConsoleKey code the key sends, 0 if none
+     */
+    static uint32_t press(const VrTerminalKey& key, bool& shift, bool& capsLock);
   };
 
 }
