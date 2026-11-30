@@ -210,9 +210,8 @@ namespace dxvk {
       return;
 
     // RenderPipBoy reads the current rendered menu's camera without a check.
-    // The rendered-menu render took the screen from a menu that was current
-    // when it started; the character creation can be gone by now, and its
-    // screen with it.
+    // The rendered-menu render took the screen from the menu current when it
+    // started, which does not mean one is still current here.
     if (!game<PointerFn>(VrGame::GetCurrentRenderedMenu)())
       return;
 
