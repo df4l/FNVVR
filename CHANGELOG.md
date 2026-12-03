@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (branch `issue-29`)
+
+### Fixes (reported by Darth-Postal, issue #29)
+
+- **No turn after picking a lock**: the stick still held to twist the screwdriver no longer snap-turns you when the lock opens. After any menu, turning waits until the stick came back to the centre.
+- **Turning in dialogues**: push the right stick left or right during a dialogue to turn and face someone who spoke to you from behind; the dialogue follows the speaker. Up and down still scroll the topics.
+- **Prompt at the hand you point with**: when both hands reach something (a door is large), the activation prompt goes to the hand pointing where you look.
+
 ## v1.2.1 (2026-11-30, since v1.2.0 `a6b1b531`)
 
 ### Fixes (reported by Darth-Postal, issues #23, #25, #26)
