@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (branch `issue-27`)
+## Unreleased
 
 ### Fixes (reported by joschi127, issue #27)
 
