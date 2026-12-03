@@ -330,7 +330,14 @@ namespace dxvk {
     bool hit     = false;
     /// The game took a body near the ray because the ray itself missed
     bool fuzzy   = false;
+    /// Angle between the view's direction and the point the ray reached,
+    /// in radians, negative when unknown
+    float viewAngle = -1.0f;
   };
+
+  /// How much nearer the centre of the view, in radians, the other hand's
+  /// target has to be to take the activation from the previous hand
+  constexpr float ActivateViewAngleMargin = 0.0872665f;
 
   /**
    * \brief Chooses the hand whose pick names the activation target
@@ -338,8 +345,10 @@ namespace dxvk {
    * Each tracked hand casts the game's activation pick along its ray. A
    * hand that finds a target wins over one that does not, and a ray that
    * reaches its target wins over a fuzzy one that only passes near a body.
-   * Otherwise the previous hand keeps the target, so that it does not jump
-   * between the hands while both point at something.
+   * When both reach something, the hand pointing where the player looks
+   * wins: a hand at rest can reach a large target, such as a door, that the
+   * other hand points at. Otherwise the previous hand keeps the target, so
+   * that it does not jump between the hands while both point at something.
    *
    * \param [in] picks Result of each hand, indexed by VrHand
    * \param [in] previous Hand chosen on the previous pick

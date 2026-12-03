@@ -1003,7 +1003,7 @@ namespace dxvk {
 
     // Nothing in the world can be pointed at without the stereo view
     if (m_handPick)
-      m_handPick->setRays({ });
+      m_handPick->setRays({ }, nullptr);
 
     // Nor held
     if (m_physicsGrab) {
@@ -2467,7 +2467,17 @@ namespace dxvk {
       tracked[i] = &rays[i];
     }
 
-    m_handPick->setRays(tracked);
+    // Where the player looks breaks the tie when both hands reach something
+    VrHandRay view;
+    bool hasView = state == VrGameStateKind::InGame && m_hasReference && input.isHeadTracked;
+
+    if (hasView) {
+      VrGameCameraPose eye = vrComputeEyeCameraPose(m_gameCameraPose,
+        vrComputeEyeInReference(m_reference, input.headPose), VrGameUnitsPerMetre);
+      view = { eye.position, eye.forward };
+    }
+
+    m_handPick->setRays(tracked, hasView ? &view : nullptr);
   }
 
 
