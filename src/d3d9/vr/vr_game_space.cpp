@@ -362,6 +362,17 @@ namespace dxvk {
   }
 
 
+  double vrComputeRenderedMenuClipScaleY(double windowWidth, double windowHeight, double menuHeight) {
+    // The rendered menus' textures are 1280 pixels wide
+    constexpr double MenuWidth = 1280.0;
+
+    if (!(menuHeight > 0.0) || !(windowHeight > 0.0) || !std::isfinite(menuHeight) || !std::isfinite(windowHeight))
+      return windowWidth / MenuWidth;
+
+    return windowHeight / menuHeight;
+  }
+
+
   VrExtent vrComputeInterfaceExtent(const VrExtent& target) {
     VrExtent result;
     result.width  = std::max(target.width, widthForAspect(target.height, VrInterfaceMinAspect));

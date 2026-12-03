@@ -453,4 +453,21 @@ namespace dxvk {
    */
   double vrComputeRadialPickScaleY(uint32_t width, uint32_t height);
 
+  /**
+   * \brief Factor on a clip rectangle's height in the pick on rendered menus
+   *
+   * A tile's clip rectangle on a rendered menu (the Pip-Boy, a terminal) is
+   * in pixels of the menu's texture, 1280 wide and \p menuHeight high, and
+   * the cursor in window pixels. The game scales both axes by the window's
+   * width over 1280, which only holds while the texture has the window's
+   * shape. The height's own factor is the window's height over the
+   * texture's; equal to the game's on an unstretched interface.
+   *
+   * \param [in] windowWidth Width of the window, in pixels
+   * \param [in] windowHeight Height of the window, in pixels
+   * \param [in] menuHeight Height of the rendered menus' texture, in pixels
+   * \returns The game's factor if \p menuHeight is not usable
+   */
+  double vrComputeRenderedMenuClipScaleY(double windowWidth, double windowHeight, double menuHeight);
+
 }

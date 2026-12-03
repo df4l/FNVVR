@@ -2194,17 +2194,28 @@ namespace dxvk {
      * (0x007126C0), followed by `call retn1280.0` (0x00706E80) and fdivr:
      * with the cursor over a rendered menu (bUsePipboyMode and
      * bMouseOverRenderedMenu), the clip test of a picked tile with `clips`
-     * multiplies its scissor rectangle (TileShaderProperty::kScissorRect,
-     * already in window pixels: Tile::UpdateTile 0x00A04640 scales it by the
-     * real screen over the interface size, as Menu::bForceFadeOut is never
-     * set) by this width over 1280, then tests fPipBoyMouseX/Y (window
-     * pixels) against it. Right only on a 1280-wide window: wider, the
-     * rectangle grows from the window's corner and list lines scrolled out
-     * of their list box (still visible tiles, clipped by the scissor, depth 3
-     * so first in the sorted pick) are picked through the tiles under them,
-     * e.g. the Pip-Boy inventory's tabline under the list. ida-gog.
+     * multiplies its scissor rectangle (TileShaderProperty::kScissorRect)
+     * by this width over 1280 and tests fPipBoyMouseX/Y (window pixels)
+     * against it. The rectangle is in pixels of the rendered menu's texture,
+     * 1280 wide and CalculateScaledHeight high: the Pip-Boy's menus
+     * (InventoryMenu, StatsMenu, MapMenu, RepairMenu, ItemModMenu::Create)
+     * and FORenderedMenu::OnMenuOpen set Menu::bForceFadeOut (+0x1C, through
+     * 0x00867A20, named Menu::SetByte1CToOne), so Tile::UpdateTile
+     * (0x00A04640) scales it by retn1280 and CalculateScaledHeight over the
+     * interface's size, and TileShader::SetupGeometryConstants (0x00BCA980)
+     * applies it as it is to the texture. The game's one factor fits both
+     * axes only while the texture has the window's shape. ida-gog.
      */
     constexpr uintptr_t PickMenusClipScaleCallSite     = 0x00712BA3;
+
+    /**
+     * The clip test's top and bottom in PickMenus: `fmul dword ptr
+     * [ebp-0x98]` (the width over 1280 above) at these two sites, before the
+     * rectangle's top (ebp-0x90) and bottom (ebp-0x88) are stored. ida-gog.
+     */
+    constexpr uintptr_t PickClipTopSite                = 0x00712BF3;
+    constexpr uintptr_t PickClipBottomSite             = 0x00712C0A;
+    constexpr uint8_t   PickClipScaleInstruction[]     = { 0xD8, 0x8D, 0x68, 0xFF, 0xFF, 0xFF };
 
     /**
      * InterfaceManager::PickMenus (__thiscall, bool abExactTargetOnly,
