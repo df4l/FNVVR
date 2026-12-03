@@ -282,6 +282,21 @@ TEST_CASE(radial_pick_height_lands_in_interface_units) {
 }
 
 
+TEST_CASE(rendered_menu_clip_height_reaches_the_window_bottom) {
+  // A Quest 2 eye, menu texture 1280x960 stretched over it: the bottom of
+  // the inventory list (593 texture rows) lands where the cursor puts it
+  double scale = vrComputeRenderedMenuClipScaleY(2576.0, 2696.0, 960.0);
+  CHECK_NEAR(593.0 * scale, 593.0 / 960.0 * 2696.0, 1e-3);
+
+  // Unstretched, the texture has the window's shape: the game's own factor
+  CHECK_NEAR(vrComputeRenderedMenuClipScaleY(1920.0, 1080.0, 720.0), 1920.0 / 1280.0, 1e-6);
+  CHECK_NEAR(vrComputeRenderedMenuClipScaleY(3136.0, 2352.0, 960.0), 3136.0 / 1280.0, 1e-6);
+
+  // No usable texture height: the game's factor
+  CHECK_NEAR(vrComputeRenderedMenuClipScaleY(2576.0, 2696.0, 0.0), 2576.0 / 1280.0, 1e-6);
+}
+
+
 TEST_CASE(wide_eye_keeps_its_size_and_width_is_even) {
   VrExtent size = vrComputeGameResolution({ 2501, 1400 }, VrInterfaceMinAspect);
 

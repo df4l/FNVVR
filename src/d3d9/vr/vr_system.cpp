@@ -384,7 +384,7 @@ namespace dxvk {
 
     m_resolutionChosen = true;
 
-    // The headset's window is never 1280 wide
+    // The headset's window never has the rendered menus' 1280-wide shape
     VrInterfaceShape::fixRenderedMenuClipTest();
 
     VrExtent eye = m_backend->recommendedEyeExtent();

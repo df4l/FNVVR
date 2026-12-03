@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (branch `issue-27`)
+
+### Fixes (reported by joschi127, issue #27)
+
+- **Every line of a Pip-Boy list takes the finger**: the lower lines of a long list (inventory, quests, notes) did not react to a touch, and since v1.2.0 only the first few did. Every visible line should react, and lines scrolled out of the list still should not.
+
 ## v1.2.1 (2026-11-30, since v1.2.0 `a6b1b531`)
 
 ### Fixes (reported by Darth-Postal, issues #23, #25, #26)
