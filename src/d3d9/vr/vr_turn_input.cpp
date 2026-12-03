@@ -20,7 +20,12 @@ namespace dxvk {
     float deflection = std::abs(stickX);
 
     if (m_config.smooth) {
-      if (deflection <= DeadZone)
+      if (deflection <= DeadZone) {
+        m_heldOver = false;
+        return 0.0f;
+      }
+
+      if (m_heldOver)
         return 0.0f;
 
       float scale = std::min(1.0f, (deflection - DeadZone) / (1.0f - DeadZone));
@@ -28,7 +33,8 @@ namespace dxvk {
     }
 
     if (deflection < SnapRelease) {
-      m_armed = true;
+      m_armed    = true;
+      m_heldOver = false;
       return 0.0f;
     }
 
@@ -41,7 +47,8 @@ namespace dxvk {
 
 
   void VrTurnInput::reset() {
-    m_armed = false;
+    m_armed    = false;
+    m_heldOver = true;
   }
 
 

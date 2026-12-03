@@ -50,10 +50,12 @@ namespace dxvk {
     float update(float stickX, float dt);
 
     /**
-     * \brief Forgets the stick's state, for example after a menu
+     * \brief Forgets the stick's state, while the stick does not turn
      *
-     * A stick still held when turning resumes does not snap until it was
-     * released.
+     * Called for example while a menu takes the stick. A stick still held
+     * when turning resumes does not turn, by steps or smoothly, until it
+     * came back near the centre: a lock pick twisted with the stick does
+     * not turn the player when the lock opens.
      */
     void reset();
 
@@ -68,7 +70,8 @@ namespace dxvk {
   private:
 
     VrTurnConfig m_config;
-    bool         m_armed = false;
+    bool         m_armed    = false;
+    bool         m_heldOver = false;
 
   };
 

@@ -369,7 +369,14 @@ namespace dxvk {
      */
     void* takeDialogueSpeaker();
 
+    /**
+     * \brief See VrHeadLook::turnCount
+     */
+    uint32_t turnCount() const;
+
   private:
+
+    bool dialogueTurns(const VrVector2& stick);
 
     void updateGameInput(
       const VrInputState&         input,
@@ -417,6 +424,7 @@ namespace dxvk {
     VrPointerSurfaceState       m_pointerSurfaceState;
     bool                        m_hotKeyWheelShown = false;
     bool                        m_dialogueShown = false;
+    bool                        m_loggedDialogueTurn = false;
     bool                        m_companionWheelShown = false;
     bool                        m_menuBack = false;
     bool                        m_menuBackDown = false;

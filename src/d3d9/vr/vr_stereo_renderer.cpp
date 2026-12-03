@@ -3218,12 +3218,14 @@ namespace dxvk {
 
   void VrStereoRenderer::submitMenu() {
     // Placed once when it appears, again once the head is known, and again
-    // when a dialogue's speaker is first known or changes
+    // when a dialogue's speaker is first known or changes, or the stick
+    // turned the player away from the speaker
     const VrPanelPlacement* minigamePanel = m_minigames ? m_minigames->panel() : nullptr;
     uint32_t minigameRevision = m_minigames ? m_minigames->panelRevision() : 0;
 
     if (!m_panelShown || (!m_panelPlacedWithHead && m_hasHeadPose)
      || (m_dialogueSpeaker && m_dialogueSpeaker != m_panelSpeaker)
+     || (m_dialogueSpeaker && m_controls.turnCount() != m_panelTurnCount)
      || minigameRevision != m_minigamePanelRevision)
       placeMenuPanel();
 
@@ -3639,7 +3641,8 @@ namespace dxvk {
 
 
   void VrStereoRenderer::placeMenuPanel() {
-    m_panelSpeaker = m_dialogueSpeaker;
+    m_panelSpeaker   = m_dialogueSpeaker;
+    m_panelTurnCount = m_controls.turnCount();
 
     // A mini-game keeps it out of the way of its scene
     if (const VrPanelPlacement* panel = m_minigames ? m_minigames->panel() : nullptr) {

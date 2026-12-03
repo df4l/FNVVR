@@ -693,6 +693,8 @@ namespace dxvk {
     // and the speaker's head
     void*  m_dialogueSpeaker = nullptr;
     void*  m_panelSpeaker    = nullptr;
+    // VrControls::turnCount when the dialogue panel was placed
+    uint32_t m_panelTurnCount = 0;
     bool   m_loggedSpeakerPanel = false;
     VrPanelPlacement m_menuPanel;
     bool   m_panelShown    = false;

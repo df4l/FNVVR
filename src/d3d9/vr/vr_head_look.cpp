@@ -97,7 +97,7 @@ namespace dxvk {
   }
 
 
-  void VrHeadLook::update(const VrPose* headInReference, float turnStick, float dt) {
+  void VrHeadLook::update(const VrPose* headInReference, const float* turnStick, float dt) {
     m_hasHead = headInReference != nullptr;
 
     if (m_hasHead)
@@ -113,8 +113,8 @@ namespace dxvk {
 
     m_vatsRunning = vatsRunning;
 
-    if (m_active)
-      m_pendingTurn += m_turn.update(turnStick, dt);
+    if (m_active && turnStick)
+      m_pendingTurn += m_turn.update(*turnStick, dt);
     else
       m_turn.reset();
   }
@@ -232,6 +232,9 @@ namespace dxvk {
       m_bodyHeading = m_holdsBody ? m_heldBody : heading - m_head.yaw;
     else
       m_bodyHeading += angleDifference(heading, m_writtenHeading);
+
+    if (m_pendingTurn != 0.0f)
+      m_turnCount += 1;
 
     m_bodyHeading = vrWrapHeading(m_bodyHeading + m_pendingTurn);
     m_pendingTurn = 0.0f;

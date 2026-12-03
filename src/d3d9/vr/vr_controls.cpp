@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../../util/log/log.h"
+
 #include "vr_controller_pad.h"
 #include "vr_controls.h"
 #include "vr_game_addresses.h"
@@ -87,8 +89,9 @@ namespace dxvk {
       if (tracked)
         head = vrComputeEyeInReference(*reference, input.headPose);
 
-      float turn = m_context == VrInputContext::Game && !m_rightStickTaken ? input.actions.turn.x : 0.0f;
-      m_headLook->update(tracked ? &head : nullptr, turn, dt);
+      float turn = input.actions.turn.x;
+      bool turns = !m_rightStickTaken && (m_context == VrInputContext::Game || dialogueTurns(input.actions.turn));
+      m_headLook->update(tracked ? &head : nullptr, turns ? &turn : nullptr, dt);
     }
 
     m_context = state == VrGameStateKind::InGame
@@ -346,6 +349,28 @@ namespace dxvk {
       m_sneak->adjustCamera(pose);
 
     return adjusted;
+  }
+
+
+  bool VrControls::dialogueTurns(const VrVector2& stick) {
+    // A speaker who began the dialogue from behind leaves its panel behind
+    // the player. The stick's vertical scrolls the topics: a push mostly
+    // up or down does not turn.
+    if (!m_dialogueShown || m_context != VrInputContext::Menu
+     || std::abs(stick.x) <= std::abs(stick.y))
+      return false;
+
+    if (!m_loggedDialogueTurn && std::abs(stick.x) >= VrTurnInput::SnapPress) {
+      Logger::info("VR: The turning stick turns the player in a dialogue");
+      m_loggedDialogueTurn = true;
+    }
+
+    return true;
+  }
+
+
+  uint32_t VrControls::turnCount() const {
+    return m_headLook ? m_headLook->turnCount() : 0;
   }
 
 

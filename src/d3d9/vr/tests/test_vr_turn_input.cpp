@@ -82,3 +82,16 @@ TEST_CASE(smooth_turn_speed_can_change_while_turning) {
   turn.setConfig(config);
   CHECK_NEAR(turn.update(1.0f, 1.0f), 240.0f * 0.017453293f, 1e-5);
 }
+
+
+TEST_CASE(smooth_turn_waits_for_release_after_reset) {
+  VrTurnConfig config;
+  config.smooth = true;
+  VrTurnInput turn(config);
+  turn.reset();
+
+  // Still held from a menu, such as a lock pick twisted to the left
+  CHECK_NEAR(turn.update(-1.0f, 1.0f), 0.0f, 1e-6);
+  CHECK_NEAR(turn.update(0.1f, 1.0f), 0.0f, 1e-6);
+  CHECK(turn.update(-1.0f, 1.0f) < 0.0f);
+}

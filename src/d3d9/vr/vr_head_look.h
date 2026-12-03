@@ -52,10 +52,21 @@ namespace dxvk {
      *
      * \param [in] headInReference Head pose relative to the recenter
      *    reference, or \c nullptr when the head is not tracked
-     * \param [in] turnStick Horizontal deflection of the turning stick
+     * \param [in] turnStick Horizontal deflection of the turning stick,
+     *    \c nullptr while the stick does not turn (a menu takes it)
      * \param [in] dt Duration of a frame in seconds
      */
-    void update(const VrPose* headInReference, float turnStick, float dt);
+    void update(const VrPose* headInReference, const float* turnStick, float dt);
+
+    /**
+     * \brief Number of times the stick turned the player so far
+     *
+     * Something placed around the player, such as the dialogue panel,
+     * is placed again when it changes.
+     */
+    uint32_t turnCount() const {
+      return m_turnCount;
+    }
 
     /**
      * \brief Changes how the turning stick turns
@@ -133,6 +144,7 @@ namespace dxvk {
     VrHeadAngles m_head;
     bool         m_hasHead     = false;
     float        m_pendingTurn = 0.0f;
+    uint32_t     m_turnCount   = 0;
 
     // The head's yaw when V.A.T.S. began, while it runs
     bool         m_vatsRunning = false;
