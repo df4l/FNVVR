@@ -122,6 +122,7 @@ vr_dxvk_src = files([
   'vr_module_path.cpp',
   'vr_options_file.cpp',
   'vr_options_menu.cpp',
+  'vr_performance_mode.cpp',
   'vr_game_nodes.cpp',
   'vr_game_state.cpp',
   'vr_hud_layers.cpp',

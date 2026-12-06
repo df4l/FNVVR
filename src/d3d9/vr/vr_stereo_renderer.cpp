@@ -493,6 +493,7 @@ namespace dxvk {
         renderer->m_renderPasses->setGpuTimer(renderer->m_gpuTimer.get());
     }
 
+    renderer->m_performanceMode.install();
     renderer->m_repeatedPasses = VrRepeatedPasses::install();
 
     if (!renderer->m_repeatedPasses)
@@ -680,6 +681,8 @@ namespace dxvk {
 
     if (m_repeatedPasses)
       m_repeatedPasses->beginFrame();
+
+    m_performanceMode.update();
 
     disableStaticMenuBackground();
 

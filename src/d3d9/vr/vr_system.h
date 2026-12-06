@@ -110,6 +110,7 @@ namespace dxvk {
     bool                                 m_scopes = true;
     bool                                 m_roomscale = false;
     bool                                 m_foveation = false;
+    bool                                 m_hideDecals = false;
     bool                                 m_handPush = true;
     VrNpcHandling                        m_npcHandling;
     bool                                 m_asyncHandOff = true;

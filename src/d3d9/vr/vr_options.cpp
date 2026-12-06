@@ -18,6 +18,8 @@ namespace dxvk {
     constexpr char RoomscaleName[]       = "roomscale";
     constexpr char ScopeLensName[]       = "scopelens";
     constexpr char FoveationName[]       = "eyetrackedfoveation";
+    // Not "performancemode": files from v0.21 may still hold that key for the removed adaptive mode
+    constexpr char HideDecalsName[]      = "hidedecals";
 
     std::string trim(const std::string& text) {
       size_t begin = 0;
@@ -178,6 +180,8 @@ namespace dxvk {
         parseBool(value, options.roomscale);
       else if (name == FoveationName)
         parseBool(value, options.foveation);
+      else if (name == HideDecalsName)
+        parseBool(value, options.hideDecals);
     }
   }
 
@@ -204,6 +208,9 @@ namespace dxvk {
     text += "\n";
     text += "EyeTrackedFoveation=";
     text += options.foveation ? "1" : "0";
+    text += "\n";
+    text += "HideDecals=";
+    text += options.hideDecals ? "1" : "0";
     text += "\n";
     return text;
   }
