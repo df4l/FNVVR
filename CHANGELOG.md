@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Performance
+
+- **Performance mode** (Settings > VR, off by default): hides the world's decals (road markings, grime on walls, bullet holes and blood), as the console's `tdr` command does, but kept from one session to the next. Testers on modest hardware got frames back outdoors with them hidden. `d3d9.vrHideDecals = True` in `dxvk.conf` turns it on by default.
+
 ### Fixes (reported by joschi127, issue #27)
 
 - **Every line of a Pip-Boy list takes the finger**: the lower lines of a long list (inventory, quests, notes) did not react to a touch, and since v1.2.0 only the first few did. Every visible line should react, and lines scrolled out of the list still should not.
