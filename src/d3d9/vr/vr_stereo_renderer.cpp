@@ -3392,7 +3392,8 @@ namespace dxvk {
     }
 
     // The image keeps its size while the prompt changes and only grows,
-    // so that its texture is not made again for each target
+    // so that its texture and the panel's swapchain are not made again for
+    // each target
     if (m_promptImageSourceWidth != desc.Width) {
       m_promptImageSize        = VrVector2();
       m_promptImageSourceWidth = desc.Width;
@@ -3468,16 +3469,16 @@ namespace dxvk {
     if (source.isEmpty())
       return false;
 
-    // The image only grows, as the prompt's, so that its texture is not
-    // made again as the list gets shorter or for each container
+    // The list shares the prompt's image, which only grows: a size of its
+    // own would make the panel's swapchain again each time the hand goes
+    // from a container to anything else
     if (m_promptImageSourceWidth != desc.Width) {
       m_promptImageSize        = VrVector2();
-      m_lootListImageSize      = VrVector2();
       m_promptImageSourceWidth = desc.Width;
     }
 
-    VrPromptImage image = vrComputeLootListImage(source, m_lootListImageSize);
-    m_lootListImageSize = image.size;
+    VrPromptImage image = vrComputeLootListImage(source, m_promptImageSize);
+    m_promptImageSize = image.size;
 
     const HandPanelPart part = { rectToPixels(source), rectToPixels(image.targets[0]) };
 
@@ -3487,7 +3488,7 @@ namespace dxvk {
 
     m_promptShowsLootList = true;
     m_promptShown = showHandPanel(VrPanelId::HudPrompt, &part, 1, metresPerPixel,
-      vrComputePromptPanelPose(hand, head, lift), m_lootListTexture,
+      vrComputePromptPanelPose(hand, head, lift), m_promptTexture,
       UINT(image.size.x), UINT(image.size.y));
 
     if (m_promptShown && !m_loggedLootList) {

@@ -260,6 +260,26 @@ TEST_CASE(loot_list_rises_from_the_bottom_of_its_image) {
 }
 
 
+TEST_CASE(prompt_and_loot_list_share_an_image_that_stops_changing_size) {
+  // A wider list and a taller prompt, shown one after the other (issue #30)
+  VrInterfaceRect prompt = { 440.0f, 740.0f,  840.0f, 960.0f };
+  VrInterfaceRect list   = { 744.0f, 430.0f, 1192.0f, 562.0f };
+
+  VrVector2 size = vrComputePromptImage(&prompt, 1, { 0.0f, 0.0f }).size;
+  size = vrComputeLootListImage(list, size).size;
+  CHECK_NEAR(size.x, 448.0f, 1e-3f);
+  CHECK_NEAR(size.y, 220.0f, 1e-3f);
+
+  VrPromptImage again = vrComputePromptImage(&prompt, 1, size);
+  CHECK_NEAR(again.size.x, size.x, 1e-3f);
+  CHECK_NEAR(again.size.y, size.y, 1e-3f);
+
+  VrPromptImage listAgain = vrComputeLootListImage(list, again.size);
+  CHECK_NEAR(listAgain.size.x, size.x, 1e-3f);
+  CHECK_NEAR(listAgain.size.y, size.y, 1e-3f);
+}
+
+
 TEST_CASE(loot_list_crop_keeps_the_glyphs_edges) {
   // The shadows of the texts on the list's right edge reach past it
   VrInterfaceRect crop = vrComputeLootListCrop({ 752.0f, 376.0f, 1420.0f, 620.0f });

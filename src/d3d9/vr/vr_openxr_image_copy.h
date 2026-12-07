@@ -26,9 +26,10 @@ namespace dxvk {
    * it in, the target is taken from and returned in the colour attachment
    * layout, as XR_KHR_vulkan_enable requires for a released image.
    *
-   * The CPU never waits for the GPU: the copy goes to the game's queue
-   * after its rendering, and the runtime reads the swapchain image after
-   * the copy. All calls must be made with the queue locked.
+   * The CPU does not wait for the GPU from one frame to the next: the copy
+   * goes to the game's queue after its rendering, and the runtime reads the
+   * swapchain image after the copy. Only a swapchain about to be destroyed
+   * needs the wait. All calls must be made with the queue locked.
    *
    * It also fills the images the backend draws itself (lasers, the fade)
    * with a colour, and uploads the launcher's pixels.
@@ -80,6 +81,15 @@ namespace dxvk {
      *    channel order
      */
     bool upload(VkImage target, VrExtent extent, const uint8_t* pixels);
+
+    /**
+     * \brief Waits for the GPU to finish everything submitted so far
+     *
+     * Needed before destroying a swapchain: a copy into one of its images
+     * may still be pending, and destroying the image under it loses the
+     * device.
+     */
+    void waitIdle();
 
   private:
 

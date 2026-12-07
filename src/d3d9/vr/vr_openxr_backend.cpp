@@ -1021,6 +1021,10 @@ namespace dxvk {
      && swapchain.extent.height == extent.height && swapchain.format == sourceFormat)
       return true;
 
+    // The copy of an earlier frame may still be writing into the old images
+    if (swapchain.handle != XR_NULL_HANDLE && m_copy)
+      m_copy->waitIdle();
+
     destroySwapchain(swapchain);
 
     VrXrSwapchainFormat format = vrChooseXrSwapchainFormat(m_swapchainFormats, sourceFormat);

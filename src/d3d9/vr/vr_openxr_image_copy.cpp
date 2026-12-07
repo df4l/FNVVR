@@ -99,26 +99,18 @@ namespace dxvk {
 
 
   VrXrImageCopy::~VrXrImageCopy() {
-    std::array<VkFence, SlotCount> fences = { };
-    uint32_t fenceCount = 0;
-
-    for (const Slot& slot : m_slots) {
-      if (slot.fence)
-        fences[fenceCount++] = slot.fence;
-    }
-
     // Destroying the pool frees its command buffers
     if (m_pool) {
-      if (fenceCount)
-        m_vk->waitForFences(m_binding.device, fenceCount, fences.data(), VK_TRUE, WaitTimeoutNs);
-
+      waitIdle();
       m_vk->destroyCommandPool(m_binding.device, m_pool, nullptr);
     }
 
     destroyStaging();
 
-    for (uint32_t i = 0; i < fenceCount; i++)
-      m_vk->destroyFence(m_binding.device, fences[i], nullptr);
+    for (const Slot& slot : m_slots) {
+      if (slot.fence)
+        m_vk->destroyFence(m_binding.device, slot.fence, nullptr);
+    }
   }
 
 
@@ -309,6 +301,20 @@ namespace dxvk {
 
     m_stagingFence = slot->fence;
     return true;
+  }
+
+
+  void VrXrImageCopy::waitIdle() {
+    std::array<VkFence, SlotCount> fences = { };
+    uint32_t fenceCount = 0;
+
+    for (const Slot& slot : m_slots) {
+      if (slot.fence)
+        fences[fenceCount++] = slot.fence;
+    }
+
+    if (fenceCount)
+      m_vk->waitForFences(m_binding.device, fenceCount, fences.data(), VK_TRUE, WaitTimeoutNs);
   }
 
 
