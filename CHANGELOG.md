@@ -6,6 +6,12 @@
 
 - **Performance mode** (Settings > VR, off by default): hides the world's decals (road markings, grime on walls, bullet holes and blood), as the console's `tdr` command does, but kept from one session to the next. Testers on modest hardware got frames back outdoors with them hidden. `d3d9.vrHideDecals = True` in `dxvk.conf` turns it on by default.
 
+### Weapons and hands (issue #31, suggested by KainClozed)
+
+- **Magazine release on A**: once a magazine is empty (or only the round in the chamber is left), press A without pointing at anything and it drops out. Take a fresh one from behind your back, push it in, and A again sends a locked-back slide home. Taking the magazine out by hand still works, for a partly used one too.
+- **Revolvers on A**: press A with an empty revolver to swing its cylinder out (or open the .357's loading gate), and A again to close it. The flick still works both ways.
+- **Revolvers no longer open by themselves**: a small jerk of the arm could swing the cylinder out and throw its rounds out. The flick now needs a real roll of the wrist, about 45 degrees in a fifth of a second, around the barrel; swinging the arm or aiming does not count.
+
 ### Fixes (reported by Darth-Postal, issue #29)
 
 - **No turn after picking a lock**: the stick still held to twist the screwdriver no longer turns you when the lock opens, by steps, smoothly or through the game's own look. After any menu, turning waits until the stick has rested at the centre for a tenth of a second (the controllers' first readings after a menu can show a centred stick while it is still held, which let the first test build turn you anyway).

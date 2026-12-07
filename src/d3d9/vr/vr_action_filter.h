@@ -58,11 +58,11 @@ namespace dxvk {
    *   Grab action never reaches the game, so that the game's grab does
    *   not take an object too.
    *
-   * - While a press of A would activate nothing and the weapon's rack part
-   *   is locked back on a fresh magazine (see
-   *   VrManualReload::slideReleasable), an Activate press releases the
-   *   slide instead and never reaches the game. As for Reload, the press
-   *   is decided when it starts.
+   * - While a press of A would activate nothing and would work the weapon
+   *   in the hand (release its slide, drop its empty magazine, open or
+   *   close its cylinder: see VrManualReload::buttonAction), an Activate
+   *   press goes to the weapon instead and never reaches the game. As for
+   *   Reload, the press is decided when it starts.
    */
   class VrActionFilter {
 
@@ -146,22 +146,22 @@ namespace dxvk {
     }
 
     /**
-     * \brief Makes the Activate action release the slide from the next press on
+     * \brief Makes the Activate action work the weapon from the next press on
      *
-     * \param [in] releases Whether a press would activate nothing and
-     *    chamber a round, see VrManualReload::slideReleasable
+     * \param [in] works Whether a press would activate nothing and work
+     *    the weapon in the hand, see VrManualReload::buttonAction
      */
-    void setActivateReleasesSlide(bool releases) {
-      m_activateReleases = releases;
+    void setActivateWorksWeapon(bool works) {
+      m_activateWorks = works;
     }
 
     /**
-     * \brief Whether an Activate press released the slide
+     * \brief Whether an Activate press went to the weapon
      *
      * Set by the last call to \ref update, on the frame the press starts.
      */
-    bool slideReleased() const {
-      return m_slideReleased;
+    bool weaponButtonPressed() const {
+      return m_weaponPressed;
     }
 
     /**
@@ -198,10 +198,10 @@ namespace dxvk {
     bool  m_pressHolsters   = false;
     bool  m_grabByHands     = false;
 
-    bool  m_activateReleases = false;
+    bool  m_activateWorks    = false;
     bool  m_activateDown     = false;
-    bool  m_pressReleases    = false;
-    bool  m_slideReleased    = false;
+    bool  m_pressWorks       = false;
+    bool  m_weaponPressed    = false;
     bool  m_activateOpens    = false;
     bool  m_pressOpens       = false;
 

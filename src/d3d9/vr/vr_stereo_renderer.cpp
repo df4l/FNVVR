@@ -782,9 +782,10 @@ namespace dxvk {
     m_controls.setPromptAtLeftHand(m_promptShown && m_promptAt == VrHand::Left);
     m_controls.setLootListAt(m_promptShown && m_promptShowsLootList, m_promptAt);
 
-    // A releases a locked-back slide while it would activate nothing
-    m_controls.setSlideReleasable(!m_promptShown && !m_activateTarget.exists()
-      && m_manualReload && m_manualReload->slideReleasable()
+    // A works the weapon while it would activate nothing: releases a
+    // locked-back slide, drops an empty magazine, opens or closes a revolver
+    m_controls.setWeaponButton(!m_promptShown && !m_activateTarget.exists()
+      && m_manualReload && m_manualReload->buttonAction() != VrWeaponButton::None
       && !(m_weaponDrawn && m_weaponDrawn->handsFree()));
 
     // The right grip switches the Pip-Boy light while the right hand is at it
@@ -2008,7 +2009,7 @@ namespace dxvk {
       hands.leftHand     = &leftHand;
       hands.leftOnWeapon = leftGripOnWeapon(input);
       hands.grip         = input.actions.isPressed(VrAction::Magazine);
-      hands.releaseSlide = m_controls.slideReleased();
+      hands.pressButton  = m_controls.weaponButtonPressed();
     }
 
     // The magazine and the rack part were measured when the model was
@@ -2037,6 +2038,10 @@ namespace dxvk {
       case VrMagazineEvent::Ejected:
       case VrMagazineEvent::Taken:
         m_backend.applyHaptic(VrHand::Left, MagazineTakenHaptic, MagazineHapticDuration);
+        break;
+
+      case VrMagazineEvent::Released:
+        m_backend.applyHaptic(VrHand::Right, MagazineTakenHaptic, MagazineHapticDuration);
         break;
 
       case VrMagazineEvent::Inserted:

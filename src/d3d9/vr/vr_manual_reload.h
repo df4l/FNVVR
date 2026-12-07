@@ -12,6 +12,26 @@
 namespace dxvk {
 
   /**
+   * \brief What a press of A does to the weapon in the hand
+   *
+   * Only while the press would activate nothing, and with no option: the
+   * hands can always do the same (issues #21 and #31, findings/reload.md
+   * §10-11).
+   */
+  enum class VrWeaponButton {
+    /// Nothing: the press goes to the game
+    None,
+    /// The rack part locked back on a fresh magazine goes home
+    ReleaseSlide,
+    /// The empty magazine drops out of the weapon
+    DropMagazine,
+    /// The empty revolver's cylinder swings out, or its loading gate opens
+    OpenCylinder,
+    /// The revolver's cylinder or loading gate closes
+    CloseCylinder,
+  };
+
+  /**
    * \brief What the hands do in a frame, for the manual reload
    *
    * Poses in the game world. A pose is \c nullptr when it is not tracked,
@@ -64,9 +84,9 @@ namespace dxvk {
     /// (VrWeaponHand::actionRoll), or \c nullptr if the weapon is not a
     /// revolver
     const VrVector3*        roll = nullptr;
-    /// A press of the slide release (A) started in this frame, see
-    /// VrManualReload::slideReleasable
-    bool                    releaseSlide = false;
+    /// A press of A on the weapon started in this frame, see
+    /// VrManualReload::buttonAction
+    bool                    pressButton = false;
     /// Time since the last frame, in seconds
     float                   frameTime = 0.0f;
     /// The game's reload animation of the weapon, for its sounds, or
@@ -161,9 +181,12 @@ namespace dxvk {
    * while it is open the weapon does not fire, and while it is shut no
    * box goes out or in.
    *
-   * A rack part locked back with a magazine pushed in is sent home by a
-   * press of the slide release, as racking it would (issue #21,
-   * findings/reload.md §10), unless it is a bolt action's bolt.
+   * A press of A that would activate nothing works the weapon, see
+   * VrWeaponButton: a rack part locked back with a magazine pushed in is
+   * sent home, as racking it would (issue #21, findings/reload.md §10),
+   * unless it is a bolt action's bolt; an empty magazine drops out, and an
+   * empty revolver opens or an open one closes, as the hands or a flick
+   * would (issue #31, §11).
    *
    * When the hand reaches behind the back with no rounds left, the game's
    * no ammo message of V.A.T.S. is shown on the HUD, at most once while it
@@ -287,14 +310,21 @@ namespace dxvk {
     }
 
     /**
-     * \brief Whether a press of the slide release would chamber a round
+     * \brief What a press of A would do to the weapon in the hand
      *
-     * The rack part is locked back, a magazine was pushed in since and the
-     * left hand does not hold the part; a bolt action's bolt is worked by
-     * hand. Set by the last \ref updateHands.
+     * - The rack part is locked back and a magazine was pushed in since:
+     *   the slide is released (a bolt action's bolt is worked by hand).
+     * - A detachable magazine is in, empty (nothing in the clip, or only a
+     *   chambered round), and no lock is shut over it: it drops out.
+     * - A revolver is empty and closed: its cylinder swings out or its
+     *   loading gate opens. Open, it closes, unless the left hand is
+     *   pushing rounds into it.
+     *
+     * Never while the left hand works the rack part or the lock. Set by the
+     * last \ref updateHands.
      */
-    bool slideReleasable() const {
-      return m_slideReleasable;
+    VrWeaponButton buttonAction() const {
+      return m_button;
     }
 
     /**
@@ -386,8 +416,8 @@ namespace dxvk {
     int32_t         m_lastClip = 0;
     bool            m_lockedBack = false;
 
-    // A press of the slide release would chamber a round
-    bool            m_slideReleasable = false;
+    // What a press of A would do to the weapon
+    VrWeaponButton  m_button = VrWeaponButton::None;
 
     // Frames left until the clip a rack filled is counted: the rack part
     // is not locked back meanwhile
@@ -449,6 +479,9 @@ namespace dxvk {
 
     VrRoundEvent updateRounds(const VrManualReloadInput& input, uint8_t* player, uint8_t* weapon,
       bool active, bool closed);
+
+    VrWeaponButton offeredButton(const VrManualReloadInput& input, bool looping, bool hinged, bool swung,
+      bool bolt) const;
 
     bool loadRound(uint8_t* player, uint8_t* weapon);
 

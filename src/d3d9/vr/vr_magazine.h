@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -170,6 +171,9 @@ namespace dxvk {
     NoRounds,
     /// The magazine in the hand was let go of
     Dropped,
+    /// The magazine release was pressed: the empty magazine dropped out of
+    /// the weapon, set by the caller after empty()
+    Released,
     /// The magazine was pushed home into the weapon
     Inserted,
   };
@@ -812,22 +816,20 @@ namespace dxvk {
   };
 
   /**
-   * \brief How fast a hand turns about an axis
+   * \brief How fast a hand turns
    *
    * From the hand's frame at two times: each of its axes turns from the
    * first time to the second, and their turns add up to the hand's.
    *
    * \param [in] from The hand at the first time
    * \param [in] to The hand at the second time
-   * \param [in] axis Axis to turn about, unit, in the frame of the poses
    * \param [in] dt Time between the two, in seconds
-   * \returns The rate in radians per second, positive for a turn about the
-   *    axis by the right-hand rule, 0 if no time passed
+   * \returns The axis the hand turns about by the right-hand rule, its
+   *    length the rate in radians per second, zero if no time passed
    */
-  float vrTurnRate(
+  VrVector3 vrTurnVelocity(
     const VrGameCameraPose&     from,
     const VrGameCameraPose&     to,
-    const VrVector3&            axis,
           float                 dt);
 
   /**
@@ -843,20 +845,28 @@ namespace dxvk {
     /// How fast the right hand turns about the barrel, in radians per
     /// second, positive in the direction the cylinder swings out
     float roll = 0.0f;
+    /// How fast the barrel itself turns (the rest of the hand's turn), in
+    /// radians per second
+    float sweep = 0.0f;
     /// Time since the last frame, in seconds
     float dt = 0.0f;
   };
 
   /**
-   * \brief How hard and how often the revolver is flicked
+   * \brief How far, how fast and how often the revolver is flicked
    */
   struct VrFlickReach {
-    /// How fast the hand must turn about the barrel, in two frames in a
-    /// row, in radians per second (about 400 degrees per second)
-    float rate = 7.0f;
+    /// How far the hand must turn about the barrel within the window, in
+    /// radians (about 45 degrees)
+    float angle  = 0.8f;
+    /// How long that turn may take, in seconds
+    float window = 0.2f;
+    /// How far the barrel may turn meanwhile, as a share of that turn: an
+    /// arm swung or a weapon aimed turns the barrel, a flick turns about it
+    float sweep  = 1.0f;
     /// How long after a flick the next one is ignored, in seconds: the
     /// wrist turns back after a flick
-    float rest = 0.5f;
+    float rest   = 0.5f;
   };
 
   /**
@@ -864,9 +874,11 @@ namespace dxvk {
    *
    * A flick of the right wrist that turns the revolver about its barrel the
    * way the cylinder swings out opens it, and one the other way closes it,
-   * see findings/reload.md §8.9. A flick is a turn faster than the reach's
-   * rate in two frames in a row; the wrist turning back right after it is
-   * not another one.
+   * see findings/reload.md §8.9 and §11. A flick is a turn about the barrel
+   * of the reach's angle within its window, more than the barrel itself
+   * turns meanwhile; the wrist turning back right after it is not another
+   * one. The cylinder can also be opened or closed by a button, see
+   * \ref toggle.
    */
   class VrFlickHand {
 
@@ -882,6 +894,15 @@ namespace dxvk {
     VrBreakEvent update(const VrFlickInput& input);
 
     /**
+     * \brief Opens a closed cylinder, or closes an open one
+     *
+     * As a flick would, see VrManualReload::buttonAction.
+     *
+     * \returns What happened
+     */
+    VrBreakEvent toggle();
+
+    /**
      * \brief Closes the cylinder, when the weapon changes or the game
      *    reloads it
      */
@@ -893,10 +914,23 @@ namespace dxvk {
 
   private:
 
+    // The turns of the last frames, the latest last
+    struct Turn {
+      float roll  = 0.0f;
+      float sweep = 0.0f;
+      float dt    = 0.0f;
+    };
+
+    constexpr static size_t MaxTurns = 64;
+
     VrFlickReach m_reach;
-    bool         m_open     = false;
-    float        m_lastRoll = 0.0f;
-    float        m_wait     = 0.0f;
+    bool         m_open  = false;
+    float        m_wait  = 0.0f;
+    std::array<Turn, MaxTurns> m_turns = { };
+    size_t       m_count = 0;
+    size_t       m_next  = 0;
+
+    void forget();
 
   };
 
