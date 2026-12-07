@@ -449,8 +449,6 @@ namespace dxvk {
 
     // Just Loot Menu's list, shown on the prompt panel in place of the
     // prompt while the player points at a container or a corpse
-    Com<IDirect3DTexture9> m_lootListTexture;
-    VrVector2 m_lootListImageSize;
     bool   m_promptShowsLootList = false;
     bool   m_loggedLootList      = false;
     bool   m_loggedLeftLootList  = false;
