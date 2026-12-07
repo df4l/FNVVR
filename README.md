@@ -92,6 +92,7 @@ Most options are in the game, under Settings > VR. The rest are read from `dxvk.
 | `d3d9.vrTutorials` | on | The game's tutorials and help with the VR controls. |
 | `d3d9.vrHeadsetResolution`, `d3d9.vrEyeAspect` | on | Render at the headset's eye size and shape. |
 | `d3d9.vrFoveation`, `d3d9.vrFoveationFullAngle`, `d3d9.vrFoveationHalfAngle` | off, 20, 35 | Eye-tracked foveated rendering and its zones, in degrees. |
+| `d3d9.vrHideDecals` | off | Performance mode: hides the world's decals, as the console's `tdr` command does. |
 | `d3d9.vrHideGamepad` | on | Hides real gamepads from the game while a headset backend is used. |
 | `d3d9.vrLauncherOverlay`, `d3d9.vrHideGameWindow` | on | The launcher on a panel in the headset, and the game's window hidden from the desktop. |
 | `d3d9.vrForceGameSettings` | on | Replaces some game settings in memory for performance and stutter (values from the Viva New Vegas guide). |

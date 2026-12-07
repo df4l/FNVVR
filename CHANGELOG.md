@@ -1,12 +1,6 @@
 # Changelog
 
-## Unreleased (branch `issue-30`)
-
-### Fixes (reported by Darth-Postal, issue #30)
-
-- **Black screen with Just Loot Menu**: under OpenXR, the game could freeze then stay black, sound still playing, when the container list took the place of the activation prompt or gave it back, mostly in heavy areas such as Vault 22, Vault 34 or REPCONN. The graphics card was lost because the panel's image was replaced while still being written. The replacement now waits for the write, and the list and the prompt share one image size, so going from one to the other no longer replaces anything.
-
-## Unreleased
+## v1.2.2 (2026-12-07, since v1.2.1 `a3ef9bc5`)
 
 ### Performance
 
@@ -17,6 +11,10 @@
 - **Magazine release on A**: once a magazine is empty (or only the round in the chamber is left), press A without pointing at anything and it drops out. Take a fresh one from behind your back, push it in, and A again sends a locked-back slide home. Taking the magazine out by hand still works, for a partly used one too.
 - **Revolvers on A**: press A with an empty revolver to swing its cylinder out (or open the .357's loading gate), and A again to close it. The flick still works both ways.
 - **Revolvers no longer open by themselves**: a small jerk of the arm could swing the cylinder out and throw its rounds out. The flick now needs a real roll of the wrist, about 45 degrees in a fifth of a second, around the barrel; swinging the arm or aiming does not count.
+
+### Fixes (reported by Darth-Postal, issue #30)
+
+- **Black screen with Just Loot Menu**: under OpenXR, the game could freeze then stay black, sound still playing, when the container list took the place of the activation prompt or gave it back, mostly in heavy areas such as Vault 22, Vault 34 or REPCONN. The graphics card was lost because the panel's image was replaced while still being written. The replacement now waits for the write, and the list and the prompt share one image size, so going from one to the other no longer replaces anything.
 
 ### Fixes (reported by Darth-Postal, issue #29)
 
