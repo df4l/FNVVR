@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (branch `issue-30`)
+
+### Fixes (reported by Darth-Postal, issue #30)
+
+- **Black screen with Just Loot Menu**: under OpenXR, the game could freeze then stay black, sound still playing, when the container list took the place of the activation prompt or gave it back, mostly in heavy areas such as Vault 22, Vault 34 or REPCONN. The graphics card was lost because the panel's image was replaced while still being written. The replacement now waits for the write, and the list and the prompt share one image size, so going from one to the other no longer replaces anything.
+
 ## Unreleased
 
 ### Performance
