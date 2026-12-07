@@ -1,8 +1,12 @@
+#include <algorithm>
+#include <cmath>
+
 #include "../../util/log/log.h"
 
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
 #include "vr_hand_activate_pick.h"
+#include "vr_math.h"
 
 namespace dxvk {
 
@@ -27,6 +31,17 @@ namespace dxvk {
     }
 
     VrHandActivatePick* g_handActivatePick = nullptr;
+
+    // Angle between a view's direction and a point, in radians
+    float viewAngleTo(const VrHandRay& view, const VrVector3& point) {
+      VrVector3 toPoint = point - view.origin;
+      float length = vrLength(toPoint);
+
+      if (length <= 0.0f)
+        return 0.0f;
+
+      return std::acos(std::clamp(vrDot(toPoint, view.direction) / length, -1.0f, 1.0f));
+    }
 
   }
 
@@ -55,7 +70,12 @@ namespace dxvk {
   }
 
 
-  void VrHandActivatePick::setRays(const std::array<const VrHandRay*, VrHandCount>& rays) {
+  void VrHandActivatePick::setRays(const std::array<const VrHandRay*, VrHandCount>& rays, const VrHandRay* view) {
+    m_hasView = view != nullptr;
+
+    if (view)
+      m_view = *view;
+
     for (uint32_t i = 0; i < VrHandCount; i++) {
       m_tracked[i] = rays[i] != nullptr;
 
@@ -113,6 +133,9 @@ namespace dxvk {
       results[i].tracked = true;
       results[i].hit     = cast.reference != nullptr;
       results[i].fuzzy   = cast.fuzzy;
+
+      if (results[i].hit && m_hasView)
+        results[i].viewAngle = viewAngleTo(m_view, m_rays[i].origin + m_rays[i].direction * cast.hitDistance);
     }
 
     m_hand = vrChooseActivateHand(results, m_hand);

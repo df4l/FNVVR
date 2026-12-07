@@ -364,6 +364,10 @@ namespace dxvk {
     if (kept.hit && kept.fuzzy != candidate.fuzzy)
       return candidate.fuzzy ? previous : other;
 
+    if (kept.hit && kept.viewAngle >= 0.0f && candidate.viewAngle >= 0.0f
+     && candidate.viewAngle + ActivateViewAngleMargin < kept.viewAngle)
+      return other;
+
     return previous;
   }
 

@@ -97,7 +97,7 @@ namespace dxvk {
   }
 
 
-  void VrHeadLook::update(const VrPose* headInReference, float turnStick, float dt) {
+  void VrHeadLook::update(const VrPose* headInReference, const float* turnStick, float dt) {
     m_hasHead = headInReference != nullptr;
 
     if (m_hasHead)
@@ -113,10 +113,29 @@ namespace dxvk {
 
     m_vatsRunning = vatsRunning;
 
-    if (m_active)
-      m_pendingTurn += m_turn.update(turnStick, dt);
-    else
+    if (m_active && turnStick) {
+      m_pendingTurn += m_turn.update(*turnStick, dt);
+    } else {
+      // A turn the game did not apply before a menu took the stick is not
+      // applied when the menu closes
+      m_pendingTurn = 0.0f;
       m_turn.reset();
+    }
+  }
+
+
+  void VrHeadLook::applyPendingTurn() {
+    if (!m_active || m_pendingTurn == 0.0f)
+      return;
+
+    m_bodyHeading  = vrWrapHeading(m_bodyHeading + m_pendingTurn);
+    m_pendingTurn  = 0.0f;
+    m_turnCount   += 1;
+
+    if (!m_loggedPendingTurn) {
+      Logger::info("VR: The stick turns the view while the game does not update the player");
+      m_loggedPendingTurn = true;
+    }
   }
 
 
@@ -232,6 +251,9 @@ namespace dxvk {
       m_bodyHeading = m_holdsBody ? m_heldBody : heading - m_head.yaw;
     else
       m_bodyHeading += angleDifference(heading, m_writtenHeading);
+
+    if (m_pendingTurn != 0.0f)
+      m_turnCount += 1;
 
     m_bodyHeading = vrWrapHeading(m_bodyHeading + m_pendingTurn);
     m_pendingTurn = 0.0f;

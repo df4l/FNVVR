@@ -47,8 +47,10 @@ namespace dxvk {
      *
      * \param [in] rays Ray of each hand in the game world, indexed by
      *    VrHand, or \c nullptr for an untracked hand
+     * \param [in] view The head's view in the game world, \c nullptr
+     *    when the head is not tracked
      */
-    void setRays(const std::array<const VrHandRay*, VrHandCount>& rays);
+    void setRays(const std::array<const VrHandRay*, VrHandCount>& rays, const VrHandRay* view);
 
     /**
      * \brief Whether the last pick was cast along the hands
@@ -70,6 +72,8 @@ namespace dxvk {
 
     std::array<VrHandRay, VrHandCount> m_rays;
     std::array<bool, VrHandCount>      m_tracked = { };
+    VrHandRay                          m_view;
+    bool                               m_hasView = false;
 
     VrHand m_hand            = VrHand::Right;
     bool   m_pickedWithHands = false;

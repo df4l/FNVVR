@@ -369,11 +369,19 @@ namespace dxvk {
      */
     void* takeDialogueSpeaker();
 
+    /**
+     * \brief See VrHeadLook::turnCount
+     */
+    uint32_t turnCount() const;
+
   private:
+
+    float dialogueTurn(const VrVector2& stick);
 
     void updateGameInput(
       const VrInputState&         input,
             VrActionState&        actions,
+            VrGameStateKind       state,
       const VrPanelPlacement*     menuPanel,
             float                 dt);
 
@@ -404,6 +412,8 @@ namespace dxvk {
 
     // Context the backend reads the actions in, chosen one frame ahead
     VrInputContext              m_context = VrInputContext::Game;
+    // Context the actions were read in on the previous frame
+    VrInputContext              m_previousContext = VrInputContext::Game;
 
     bool                        m_gameAim = false;
     bool                        m_swingsWithHand = false;
@@ -417,6 +427,7 @@ namespace dxvk {
     VrPointerSurfaceState       m_pointerSurfaceState;
     bool                        m_hotKeyWheelShown = false;
     bool                        m_dialogueShown = false;
+    bool                        m_loggedDialogueTurn = false;
     bool                        m_companionWheelShown = false;
     bool                        m_menuBack = false;
     bool                        m_menuBackDown = false;

@@ -463,6 +463,35 @@ TEST_CASE(activate_hand_is_the_one_that_finds_a_target) {
 }
 
 
+TEST_CASE(activate_hand_is_the_one_pointing_where_the_player_looks) {
+  std::array<VrHandPickResult, VrHandCount> picks;
+  VrHandPickResult& left  = picks[uint32_t(VrHand::Left)];
+  VrHandPickResult& right = picks[uint32_t(VrHand::Right)];
+
+  left.tracked  = true;
+  left.hit      = true;
+  right.tracked = true;
+  right.hit     = true;
+
+  // The right hand points at the door looked at, the left one at rest
+  // reaches its bottom
+  right.viewAngle = 0.05f;
+  left.viewAngle  = 0.6f;
+  CHECK(vrChooseActivateHand(picks, VrHand::Left) == VrHand::Right);
+  CHECK(vrChooseActivateHand(picks, VrHand::Right) == VrHand::Right);
+
+  // About as near the centre: the previous hand keeps it
+  left.viewAngle = 0.08f;
+  CHECK(vrChooseActivateHand(picks, VrHand::Left) == VrHand::Left);
+  CHECK(vrChooseActivateHand(picks, VrHand::Right) == VrHand::Right);
+
+  // Unknown view
+  right.viewAngle = -1.0f;
+  left.viewAngle  = -1.0f;
+  CHECK(vrChooseActivateHand(picks, VrHand::Left) == VrHand::Left);
+}
+
+
 TEST_CASE(activate_hand_is_a_tracked_one) {
   std::array<VrHandPickResult, VrHandCount> picks;
   picks[uint32_t(VrHand::Left)].tracked = true;
