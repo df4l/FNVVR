@@ -543,13 +543,12 @@ namespace dxvk {
   }
 
 
-  float vrTurnRate(
+  VrVector3 vrTurnVelocity(
     const VrGameCameraPose&     from,
     const VrGameCameraPose&     to,
-    const VrVector3&            axis,
           float                 dt) {
     if (dt <= 0.0f)
-      return 0.0f;
+      return VrVector3();
 
     // Each axis of a frame turned by an angle about a unit axis, crossed
     // with where it was, adds up to twice the sine of the angle along it
@@ -557,42 +556,65 @@ namespace dxvk {
     float s = std::clamp(0.5f * vrLength(turn), 0.0f, 1.0f);
 
     if (s <= 0.0f)
-      return 0.0f;
+      return VrVector3();
 
-    float angle = std::asin(s);
-    return angle * vrDot(turn, axis) / (2.0f * s * dt);
+    return turn * (std::asin(s) / (2.0f * s * dt));
   }
 
 
   VrBreakEvent VrFlickHand::update(const VrFlickInput& input) {
-    float last = m_lastRoll;
-    m_lastRoll = input.active ? input.roll : 0.0f;
-    m_wait     = std::max(m_wait - input.dt, 0.0f);
+    m_wait = std::max(m_wait - input.dt, 0.0f);
 
-    if (!input.active || input.blocked || m_wait > 0.0f)
+    // The wrist turning back after a flick is not part of the next one
+    if (!input.active || input.blocked || m_wait > 0.0f) {
+      forget();
+      return VrBreakEvent::None;
+    }
+
+    m_turns[m_next] = { input.roll * input.dt, input.sweep * input.dt, input.dt };
+    m_next  = (m_next + 1) % MaxTurns;
+    m_count = std::min(m_count + 1, MaxTurns);
+
+    // The turns of the window, the latest first: turns back and forth
+    // about the barrel cancel out, the barrel's own turns add up
+    float roll  = 0.0f;
+    float sweep = 0.0f;
+    float time  = 0.0f;
+
+    for (size_t i = 0; i < m_count && time < m_reach.window; i++) {
+      const Turn& turn = m_turns[(m_next + MaxTurns - 1 - i) % MaxTurns];
+      roll  += turn.roll;
+      sweep += turn.sweep;
+      time  += turn.dt;
+    }
+
+    float toward = m_open ? -roll : roll;
+
+    if (toward < m_reach.angle || sweep > m_reach.sweep * toward)
       return VrBreakEvent::None;
 
-    // The slower of the two frames, if they turn the same way
-    float roll = last * m_lastRoll > 0.0f
-      ? (m_lastRoll > 0.0f ? std::min(last, m_lastRoll) : std::max(last, m_lastRoll))
-      : 0.0f;
+    return toggle();
+  }
 
-    bool opens  = !m_open && roll >=  m_reach.rate;
-    bool closes =  m_open && roll <= -m_reach.rate;
 
-    if (!opens && !closes)
-      return VrBreakEvent::None;
-
-    m_open = opens;
+  VrBreakEvent VrFlickHand::toggle() {
+    m_open = !m_open;
     m_wait = m_reach.rest;
+    forget();
     return m_open ? VrBreakEvent::Opened : VrBreakEvent::Closed;
   }
 
 
   void VrFlickHand::reset() {
-    m_open     = false;
-    m_lastRoll = 0.0f;
-    m_wait     = 0.0f;
+    m_open = false;
+    m_wait = 0.0f;
+    forget();
+  }
+
+
+  void VrFlickHand::forget() {
+    m_count = 0;
+    m_next  = 0;
   }
 
 

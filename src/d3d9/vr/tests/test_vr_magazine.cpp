@@ -1080,77 +1080,120 @@ namespace {
     return pose;
   }
 
-  VrFlickInput flick(float roll, float dt = 0.011f) {
+  VrFlickInput flick(float roll, float sweep = 0.0f, float dt = 0.011f) {
     VrFlickInput in;
     in.active = true;
     in.roll   = roll;
+    in.sweep  = sweep;
     in.dt     = dt;
     return in;
+  }
+
+  // Turns about the barrel at the rate for that many frames of 11 ms
+  VrBreakEvent flickFor(VrFlickHand& cylinder, int frames, float roll, float sweep = 0.0f) {
+    VrBreakEvent event = VrBreakEvent::None;
+
+    for (int i = 0; i < frames && event == VrBreakEvent::None; i++)
+      event = cylinder.update(flick(roll, sweep));
+
+    return event;
   }
 
 }
 
 
-TEST_CASE(turn_rate_about_an_axis) {
+TEST_CASE(turn_velocity_of_a_hand) {
   const VrVector3 forward = { 0.0f, 1.0f, 0.0f };
   const VrVector3 up      = { 0.0f, 0.0f, 1.0f };
 
-  CHECK(std::fabs(vrTurnRate(rolled(0.2f), rolled(0.3f), forward, 0.01f) - 10.0f) < 0.01f);
-  CHECK(std::fabs(vrTurnRate(rolled(0.3f), rolled(0.2f), forward, 0.01f) + 10.0f) < 0.01f);
-  CHECK(std::fabs(vrTurnRate(rolled(0.2f), rolled(0.3f), up, 0.01f)) < 0.01f);
-  CHECK(vrTurnRate(rolled(0.2f), rolled(0.2f), forward, 0.01f) == 0.0f);
-  CHECK(vrTurnRate(rolled(0.2f), rolled(0.3f), forward, 0.0f) == 0.0f);
+  CHECK(std::fabs(vrDot(vrTurnVelocity(rolled(0.2f), rolled(0.3f), 0.01f), forward) - 10.0f) < 0.01f);
+  CHECK(std::fabs(vrDot(vrTurnVelocity(rolled(0.3f), rolled(0.2f), 0.01f), forward) + 10.0f) < 0.01f);
+  CHECK(std::fabs(vrDot(vrTurnVelocity(rolled(0.2f), rolled(0.3f), 0.01f), up)) < 0.01f);
+  CHECK(vrLength(vrTurnVelocity(rolled(0.2f), rolled(0.2f), 0.01f)) == 0.0f);
+  CHECK(vrLength(vrTurnVelocity(rolled(0.2f), rolled(0.3f), 0.0f)) == 0.0f);
 }
 
 
 TEST_CASE(flick_opens_and_closes_the_cylinder) {
   VrFlickHand cylinder;
 
-  CHECK(cylinder.update(flick(10.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(9.0f)) == VrBreakEvent::Opened);
+  // 10 rad/s: 0.8 rad in 8 frames of 11 ms
+  CHECK(flickFor(cylinder, 7, 10.0f) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(10.0f)) == VrBreakEvent::Opened);
   CHECK(cylinder.open());
 
   // The wrist turning back right after it does not close it
-  CHECK(cylinder.update(flick(-10.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(-10.0f)) == VrBreakEvent::None);
+  CHECK(flickFor(cylinder, 20, -10.0f) == VrBreakEvent::None);
 
   for (int i = 0; i < 6; i++)
-    CHECK(cylinder.update(flick(0.0f, 0.1f)) == VrBreakEvent::None);
+    CHECK(cylinder.update(flick(0.0f, 0.0f, 0.1f)) == VrBreakEvent::None);
 
   // Turned the way it opens again, it stays open
-  CHECK(cylinder.update(flick(10.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(10.0f)) == VrBreakEvent::None);
+  CHECK(flickFor(cylinder, 20, 10.0f) == VrBreakEvent::None);
 
-  CHECK(cylinder.update(flick(-10.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(-8.0f)) == VrBreakEvent::Closed);
+  CHECK(flickFor(cylinder, 20, -10.0f) == VrBreakEvent::Closed);
   CHECK(!cylinder.open());
 }
 
 
-TEST_CASE(flick_needs_two_fast_frames) {
+TEST_CASE(flick_needs_a_wide_quick_turn_about_the_barrel) {
   VrFlickHand cylinder;
 
-  // One fast frame, a slow one, and turns that change direction
-  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(3.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(-20.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
+  // Short jerks of the wrist, the old two fast frames, turn too little
+  for (int i = 0; i < 10; i++) {
+    CHECK(flickFor(cylinder, 3, 20.0f) == VrBreakEvent::None);
+    CHECK(flickFor(cylinder, 3, -20.0f) == VrBreakEvent::None);
+  }
+
+  // A slow turn, wide as it may be, is not a flick: 3 rad/s for a second
+  CHECK(flickFor(cylinder, 90, 3.0f) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(0.0f, 0.0f, 0.3f)) == VrBreakEvent::None);
+
+  // An arm swung or a weapon aimed turns the barrel as much as it rolls
+  CHECK(flickFor(cylinder, 20, 10.0f, 12.0f) == VrBreakEvent::None);
   CHECK(!cylinder.open());
 
-  // Not while the hand pushes rounds in, nor when it is not active
+  // A flick with some of the barrel's turn in it opens
+  CHECK(flickFor(cylinder, 20, 10.0f, 5.0f) == VrBreakEvent::Opened);
+}
+
+
+TEST_CASE(flick_is_ignored_while_blocked) {
+  VrFlickHand cylinder;
+
+  // Not while the hand pushes rounds in, nor when it is not active, and
+  // what turned meanwhile is not counted afterwards
   VrFlickInput blocked = flick(20.0f);
   blocked.blocked = true;
-  CHECK(cylinder.update(blocked) == VrBreakEvent::None);
-  CHECK(cylinder.update(blocked) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
+
+  for (int i = 0; i < 10; i++)
+    CHECK(cylinder.update(blocked) == VrBreakEvent::None);
 
   VrFlickInput inactive = flick(20.0f);
   inactive.active = false;
   CHECK(cylinder.update(inactive) == VrBreakEvent::None);
   CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
   CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::Opened);
 
   cylinder.reset();
+  CHECK(!cylinder.open());
+}
+
+
+TEST_CASE(button_opens_and_closes_the_cylinder) {
+  VrFlickHand cylinder;
+
+  CHECK(cylinder.toggle() == VrBreakEvent::Opened);
+  CHECK(cylinder.open());
+
+  // The wrist may be turning as the button is pressed
+  CHECK(flickFor(cylinder, 20, -10.0f) == VrBreakEvent::None);
+
+  CHECK(cylinder.toggle() == VrBreakEvent::Closed);
   CHECK(!cylinder.open());
 }
 

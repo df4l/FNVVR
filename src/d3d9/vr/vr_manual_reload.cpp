@@ -468,7 +468,9 @@ namespace dxvk {
     if (flick.active && hasLastRight) {
       const VrGameCameraPose& right = *input.rightHand;
       VrVector3 axis = right.forward * input.roll->x + right.up * input.roll->y + right.right * input.roll->z;
-      flick.roll = vrTurnRate(lastRight, right, axis, input.frameTime);
+      VrVector3 turn = vrTurnVelocity(lastRight, right, input.frameTime);
+      flick.roll  = vrDot(turn, axis);
+      flick.sweep = vrLength(turn - axis * flick.roll);
     }
 
     events.rack   = m_rack.update(rack);
