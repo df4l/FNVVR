@@ -4,8 +4,8 @@
 
 ### Fixes (reported by Darth-Postal, issue #29)
 
-- **No turn after picking a lock**: the stick still held to twist the screwdriver no longer snap-turns you when the lock opens. After any menu, turning waits until the stick came back to the centre.
-- **Turning in dialogues**: push the right stick left or right during a dialogue to turn and face someone who spoke to you from behind; the dialogue follows the speaker. Up and down still scroll the topics.
+- **No turn after picking a lock**: the stick still held to twist the screwdriver no longer turns you when the lock opens, by steps, smoothly or through the game's own look. After any menu, turning waits until the stick has rested at the centre for a tenth of a second (the controllers' first readings after a menu can show a centred stick while it is still held, which let the first test build turn you anyway).
+- **Turning in dialogues**: push the right stick left or right during a dialogue to turn and face someone who spoke to you from behind; the view turns at once and the dialogue follows the speaker. Up and down still scroll the topics. (In the first test build nothing turned: the game does not update the player during a dialogue, and a centred stick kept resetting the turn.)
 - **Prompt at the hand you point with**: when both hands reach something (a door is large), the activation prompt goes to the hand pointing where you look.
 
 ## v1.2.1 (2026-11-30, since v1.2.0 `a6b1b531`)
