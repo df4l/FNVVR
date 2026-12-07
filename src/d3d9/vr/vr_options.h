@@ -34,6 +34,8 @@ namespace dxvk {
     bool  roomscale       = false;
     /// Shade the world at full rate only where the eyes look, see vr_foveation.h
     bool  foveation       = false;
+    /// Performance mode: the world's decals are hidden, see vr_performance_mode.h
+    bool  hideDecals      = false;
   };
 
   /// Slowest smooth turning speed of the options page, in degrees per second

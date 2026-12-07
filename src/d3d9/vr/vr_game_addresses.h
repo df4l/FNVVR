@@ -2345,6 +2345,21 @@ namespace dxvk {
     constexpr uintptr_t ShadowSceneNodes         = 0x011F91C8;
     constexpr uintptr_t MainWorldAccumulator     = 0x88;
 
+    /**
+     * Decals of the world accumulator (findings/render.md, Decals). The
+     * console's ToggleDecalRendering (TDR, 0x005D7850) flips the byte at
+     * AccumulatorRenderDecals of the accumulator held at Main+0x88, and
+     * BSShaderAccumulator::RenderBlendedDecals returns at once while it is
+     * 0: neither the decal meshes placed in the world (road markings, grime
+     * on walls) nor bullet holes and blood are drawn. The prologue holds the
+     * byte's offset (cmp byte [esi+0x16C], 0).
+     */
+    constexpr uintptr_t RenderBlendedDecals      = 0x00B64E30;
+    constexpr uint8_t   RenderBlendedDecalsPrologue[] = {
+      0x51, 0x56, 0x8B, 0xF1, 0x80, 0xBE, 0x6C, 0x01, 0x00, 0x00, 0x00,
+    };
+    constexpr uintptr_t AccumulatorRenderDecals  = 0x16C;
+
     /** Clear flags of NiRenderer: back buffer 1, depth 4 */
     constexpr uint32_t  ClearBackAndDepth = 5;
     constexpr uint32_t  ClearDepth        = 4;

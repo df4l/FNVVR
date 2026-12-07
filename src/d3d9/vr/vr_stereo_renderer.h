@@ -45,6 +45,7 @@
 #include "vr_frame_submitter.h"
 #include "vr_occlusion_culling.h"
 #include "vr_part_highlight.h"
+#include "vr_performance_mode.h"
 #include "vr_npc_gaze.h"
 #include "vr_painter.h"
 #include "vr_pipboy_animation.h"
@@ -339,6 +340,15 @@ namespace dxvk {
      */
     void setOcclusionCulling(bool enabled);
 
+    /**
+     * \brief Turns the performance mode on or off
+     *
+     * See VrPerformanceMode: the world's decals are hidden while it is on.
+     */
+    void setPerformanceMode(bool enabled) {
+      m_performanceMode.setEnabled(enabled);
+    }
+
   private:
 
     static constexpr uint32_t NoEye = ~0u;
@@ -372,6 +382,7 @@ namespace dxvk {
 
     // Occlusion culling, installed the first time it is wanted
     std::unique_ptr<VrOcclusionCulling> m_occlusion;
+    VrPerformanceMode                   m_performanceMode;
     bool               m_occlusionTried    = false;
     // Shown once in the world when the Occlusion Culling plugin is loaded,
     // after NoticeDelayFrames frames there, then cleared

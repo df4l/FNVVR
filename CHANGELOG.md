@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Performance
+
+- **Performance mode** (Settings > VR, off by default): hides the world's decals (road markings, grime on walls, bullet holes and blood), as the console's `tdr` command does, but kept from one session to the next. Testers on modest hardware got frames back outdoors with them hidden. `d3d9.vrHideDecals = True` in `dxvk.conf` turns it on by default.
+
 ### Fixes (reported by Darth-Postal, issue #29)
 
 - **No turn after picking a lock**: the stick still held to twist the screwdriver no longer turns you when the lock opens, by steps, smoothly or through the game's own look. After any menu, turning waits until the stick has rested at the centre for a tenth of a second (the controllers' first readings after a menu can show a centred stick while it is still held, which let the first test build turn you anyway).

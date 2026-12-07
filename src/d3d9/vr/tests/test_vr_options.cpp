@@ -232,3 +232,26 @@ TEST_CASE(options_round_trip_the_eye_tracked_foveation) {
   vrParseOptions("EyeTrackedFoveation=0", read);
   CHECK(!read.foveation);
 }
+
+
+TEST_CASE(options_round_trip_the_performance_mode) {
+  VrOptions options;
+  CHECK(!options.hideDecals);
+
+  VrOptions written;
+  written.hideDecals = true;
+
+  VrOptions read;
+  vrParseOptions(vrFormatOptions(written), read);
+  CHECK(read.hideDecals);
+
+  vrParseOptions("hidedecals=0", read);
+  CHECK(!read.hideDecals);
+}
+
+
+TEST_CASE(options_ignore_the_removed_adaptive_performance_mode) {
+  VrOptions read;
+  vrParseOptions("[VR]\nPerformanceMode=1\n", read);
+  CHECK(!read.hideDecals);
+}
