@@ -8,8 +8,8 @@
 
 ### Weapons and hands (issue #31, suggested by KainClozed)
 
-- **Magazine release on A**: once a magazine is empty (or only the round in the chamber is left), press A without pointing at anything and it drops out. Take a fresh one from behind your back, push it in, and A again sends a locked-back slide home. Taking the magazine out by hand still works, for a partly used one too.
-- **Revolvers on A**: press A with an empty revolver to swing its cylinder out (or open the .357's loading gate), and A again to close it. The flick still works both ways.
+- **Magazine release on A** (optional): once a magazine is empty (or only the round in the chamber is left), press A without pointing at anything and it drops out. Take a fresh one from behind your back, push it in, and A again sends a locked-back slide home. Taking the magazine out by hand still works, for a partly used one too.
+- **Revolvers on A** (optional): press A with an empty revolver to swing its cylinder out (or open the .357's loading gate), and A again to close it. The flick still works both ways.
 - **Revolvers no longer open by themselves**: a small jerk of the arm could swing the cylinder out and throw its rounds out. The flick now needs a real roll of the wrist, about 45 degrees in a fifth of a second, around the barrel; swinging the arm or aiming does not count.
 
 ### Fixes (reported by Darth-Postal, issue #30)
