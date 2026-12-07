@@ -53,10 +53,24 @@ namespace dxvk {
      * \param [in] headInReference Head pose relative to the recenter
      *    reference, or \c nullptr when the head is not tracked
      * \param [in] turnStick Horizontal deflection of the turning stick,
-     *    \c nullptr while the stick does not turn (a menu takes it)
+     *    \c nullptr while the stick does not turn (a menu takes it): the
+     *    turn not applied yet is dropped
      * \param [in] dt Duration of a frame in seconds
      */
     void update(const VrPose* headInReference, const float* turnStick, float dt);
+
+    /**
+     * \brief Turns the body at once by what the stick turned since the
+     *    last player update
+     *
+     * The game does not update the player while a menu pauses it
+     * (\c TESMain::OnIdle_UpdatePlayer), so a turn made in a dialogue
+     * would wait for its end. The body's heading, which the camera is
+     * turned to (see adjustCamera), takes it now; the player's heading
+     * follows at the next player update. Nothing changes unless the head
+     * drove the look at the last player update.
+     */
+    void applyPendingTurn();
 
     /**
      * \brief Number of times the stick turned the player so far
@@ -161,6 +175,7 @@ namespace dxvk {
     bool         m_holdsLook      = false;
 
     bool         m_loggedActive   = false;
+    bool         m_loggedPendingTurn = false;
 
     void*        m_dialogueSpeaker = nullptr;
 

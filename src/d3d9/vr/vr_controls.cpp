@@ -80,7 +80,7 @@ namespace dxvk {
     if (m_terminalPanel && m_context == VrInputContext::Menu && input.hasActions)
       updateTerminal(input, actions, dt);
     else
-      updateGameInput(input, actions, menuPanel, dt);
+      updateGameInput(input, actions, state, menuPanel, dt);
 
     if (m_headLook) {
       VrPose head;
@@ -89,10 +89,21 @@ namespace dxvk {
       if (tracked)
         head = vrComputeEyeInReference(*reference, input.headPose);
 
-      float turn = input.actions.turn.x;
-      bool turns = !m_rightStickTaken && (m_context == VrInputContext::Game || dialogueTurns(input.actions.turn));
+      // The first actions read in another context can show a centred stick
+      // while it is still held: the stick does not turn then, and a stick
+      // held over the change waits until it was released
+      bool dialogue = m_dialogueShown && m_context == VrInputContext::Menu;
+      bool turns = !m_rightStickTaken && m_context == m_previousContext
+        && (m_context == VrInputContext::Game || dialogue);
+
+      float turn = dialogue ? dialogueTurn(input.actions.turn) : input.actions.turn.x;
       m_headLook->update(tracked ? &head : nullptr, turns ? &turn : nullptr, dt);
+
+      if (dialogue && state == VrGameStateKind::Menu)
+        m_headLook->applyPendingTurn();
     }
+
+    m_previousContext = m_context;
 
     m_context = state == VrGameStateKind::InGame
       ? VrInputContext::Game
@@ -105,6 +116,7 @@ namespace dxvk {
   void VrControls::updateGameInput(
     const VrInputState&         input,
           VrActionState&        actions,
+          VrGameStateKind       state,
     const VrPanelPlacement*     menuPanel,
           float                 dt) {
     m_terminalPointer  = VrPointerState();
@@ -222,6 +234,14 @@ namespace dxvk {
 
     if (minigame)
       vrApplyMinigamePad(pad, m_minigamePad);
+
+    // The game reads this pad at its next update. Once it has left the menu
+    // the menu's right stick, still held to twist a lock pick, would turn
+    // the player through the game's own look.
+    if (m_context == VrInputContext::Menu && state == VrGameStateKind::InGame) {
+      pad.thumbRightX = 0;
+      pad.thumbRightY = 0;
+    }
 
     if (m_gameAim && m_context == VrInputContext::Game)
       vrPressGameControl(pad, VrGameControl::Aim, gameBindings());
@@ -352,20 +372,17 @@ namespace dxvk {
   }
 
 
-  bool VrControls::dialogueTurns(const VrVector2& stick) {
+  float VrControls::dialogueTurn(const VrVector2& stick) {
     // A speaker who began the dialogue from behind leaves its panel behind
-    // the player. The stick's vertical scrolls the topics: a push mostly
-    // up or down does not turn.
-    if (!m_dialogueShown || m_context != VrInputContext::Menu
-     || std::abs(stick.x) <= std::abs(stick.y))
-      return false;
+    // the player, who turns to face them with the stick
+    float turn = vrDialogueTurnStick(stick.x, stick.y);
 
-    if (!m_loggedDialogueTurn && std::abs(stick.x) >= VrTurnInput::SnapPress) {
+    if (!m_loggedDialogueTurn && std::abs(turn) >= VrTurnInput::SnapPress) {
       Logger::info("VR: The turning stick turns the player in a dialogue");
       m_loggedDialogueTurn = true;
     }
 
-    return true;
+    return turn;
   }
 
 

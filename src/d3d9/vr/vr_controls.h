@@ -376,11 +376,12 @@ namespace dxvk {
 
   private:
 
-    bool dialogueTurns(const VrVector2& stick);
+    float dialogueTurn(const VrVector2& stick);
 
     void updateGameInput(
       const VrInputState&         input,
             VrActionState&        actions,
+            VrGameStateKind       state,
       const VrPanelPlacement*     menuPanel,
             float                 dt);
 
@@ -411,6 +412,8 @@ namespace dxvk {
 
     // Context the backend reads the actions in, chosen one frame ahead
     VrInputContext              m_context = VrInputContext::Game;
+    // Context the actions were read in on the previous frame
+    VrInputContext              m_previousContext = VrInputContext::Game;
 
     bool                        m_gameAim = false;
     bool                        m_swingsWithHand = false;

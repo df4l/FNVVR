@@ -37,6 +37,9 @@ namespace dxvk {
     constexpr static float SnapRelease = 0.3f;
     /// Dead zone of smooth turning
     constexpr static float DeadZone    = 0.15f;
+    /// Time a stick held over a reset stays near the centre before it
+    /// turns again, in seconds
+    constexpr static float HeldOverRelease = 0.1f;
 
     explicit VrTurnInput(const VrTurnConfig& config);
 
@@ -54,8 +57,10 @@ namespace dxvk {
      *
      * Called for example while a menu takes the stick. A stick still held
      * when turning resumes does not turn, by steps or smoothly, until it
-     * came back near the centre: a lock pick twisted with the stick does
-     * not turn the player when the lock opens.
+     * stayed near the centre for \ref HeldOverRelease: a lock pick twisted
+     * with the stick does not turn the player when the lock opens. A
+     * single centred sample is not enough, because the first samples read
+     * from another set of actions can be centred while the stick is held.
      */
     void reset();
 
@@ -72,7 +77,22 @@ namespace dxvk {
     VrTurnConfig m_config;
     bool         m_armed    = false;
     bool         m_heldOver = false;
+    // Time the held over stick has been near the centre, in seconds
+    float        m_heldOverCentred = 0.0f;
 
   };
+
+  /**
+   * \brief Horizontal deflection of the stick that turns in a dialogue
+   *
+   * The stick's vertical scrolls the dialogue's topics: a push mostly
+   * sideways turns, any other push counts as a centred stick, so that a
+   * snap turn can fire again after it.
+   *
+   * \param [in] stickX Horizontal deflection in [-1, 1], positive right
+   * \param [in] stickY Vertical deflection in [-1, 1], positive up
+   * \returns The deflection to pass to VrTurnInput::update
+   */
+  float vrDialogueTurnStick(float stickX, float stickY);
 
 }

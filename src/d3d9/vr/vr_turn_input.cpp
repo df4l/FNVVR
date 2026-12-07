@@ -18,14 +18,19 @@ namespace dxvk {
 
   float VrTurnInput::update(float stickX, float dt) {
     float deflection = std::abs(stickX);
+    bool  centred    = m_config.smooth ? deflection <= DeadZone : deflection < SnapRelease;
+
+    if (m_heldOver) {
+      m_heldOverCentred = centred ? m_heldOverCentred + dt : 0.0f;
+
+      if (m_heldOverCentred < HeldOverRelease)
+        return 0.0f;
+
+      m_heldOver = false;
+    }
 
     if (m_config.smooth) {
-      if (deflection <= DeadZone) {
-        m_heldOver = false;
-        return 0.0f;
-      }
-
-      if (m_heldOver)
+      if (deflection <= DeadZone)
         return 0.0f;
 
       float scale = std::min(1.0f, (deflection - DeadZone) / (1.0f - DeadZone));
@@ -33,8 +38,7 @@ namespace dxvk {
     }
 
     if (deflection < SnapRelease) {
-      m_armed    = true;
-      m_heldOver = false;
+      m_armed = true;
       return 0.0f;
     }
 
@@ -47,8 +51,9 @@ namespace dxvk {
 
 
   void VrTurnInput::reset() {
-    m_armed    = false;
-    m_heldOver = true;
+    m_armed           = false;
+    m_heldOver        = true;
+    m_heldOverCentred = 0.0f;
   }
 
 
@@ -57,6 +62,11 @@ namespace dxvk {
       m_armed = false;
 
     m_config = config;
+  }
+
+
+  float vrDialogueTurnStick(float stickX, float stickY) {
+    return std::abs(stickX) > std::abs(stickY) ? stickX : 0.0f;
   }
 
 }

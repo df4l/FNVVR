@@ -113,10 +113,29 @@ namespace dxvk {
 
     m_vatsRunning = vatsRunning;
 
-    if (m_active && turnStick)
+    if (m_active && turnStick) {
       m_pendingTurn += m_turn.update(*turnStick, dt);
-    else
+    } else {
+      // A turn the game did not apply before a menu took the stick is not
+      // applied when the menu closes
+      m_pendingTurn = 0.0f;
       m_turn.reset();
+    }
+  }
+
+
+  void VrHeadLook::applyPendingTurn() {
+    if (!m_active || m_pendingTurn == 0.0f)
+      return;
+
+    m_bodyHeading  = vrWrapHeading(m_bodyHeading + m_pendingTurn);
+    m_pendingTurn  = 0.0f;
+    m_turnCount   += 1;
+
+    if (!m_loggedPendingTurn) {
+      Logger::info("VR: The stick turns the view while the game does not update the player");
+      m_loggedPendingTurn = true;
+    }
   }
 
 
