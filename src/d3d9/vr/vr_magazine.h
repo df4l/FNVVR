@@ -171,6 +171,9 @@ namespace dxvk {
     NoRounds,
     /// The magazine in the hand was let go of
     Dropped,
+    /// The magazine release was pressed: the empty magazine dropped out of
+    /// the weapon, set by the caller after empty()
+    Released,
     /// The magazine was pushed home into the weapon
     Inserted,
   };

@@ -340,7 +340,7 @@ namespace dxvk {
       m_actionOpen  = false;
       m_pendingFill = false;
       m_lockedBack  = false;
-      m_slideReleasable = false;
+      m_button      = VrWeaponButton::None;
       m_jammed      = false;
       m_unchambered = false;
       m_jamStarted  = false;
@@ -449,6 +449,13 @@ namespace dxvk {
       action.barrel = right.forward * input.barrel->x + right.up * input.barrel->y + right.right * input.barrel->z;
     }
 
+    // A press of A does what was offered at the last frame
+    VrWeaponButton button = input.pressButton && input.rightHand ? m_button : VrWeaponButton::None;
+
+    // Where the magazine sits, for the sounds of a press of A, which needs
+    // no free left hand
+    VrVector3 well = input.rightHand && input.well ? vrPointFromHand(*input.rightHand, *input.well) : VrVector3();
+
     VrReloadEvents events;
     events.jammed = m_jamStarted.exchange(false);
 
@@ -477,20 +484,24 @@ namespace dxvk {
     events.action = m_action.update(action);
 
     // The slide release sends a locked-back rack part home as racking does
-    bool released = events.rack == VrRackEvent::None && input.releaseSlide && m_slideReleasable
-      && input.rightHand && input.rack && !m_rack.held();
+    bool released = events.rack == VrRackEvent::None && button == VrWeaponButton::ReleaseSlide
+      && input.rack && !m_rack.held();
 
     if (released)
       events.rack = VrRackEvent::Racked;
 
-    VrBreakEvent flicked = m_flick.update(flick);
+    // A opens or closes a revolver as a flick does
+    bool toggled = swung && ((button == VrWeaponButton::OpenCylinder && !m_flick.open())
+      || (button == VrWeaponButton::CloseCylinder && m_flick.open()));
+
+    VrBreakEvent flicked = toggled ? m_flick.toggle() : m_flick.update(flick);
 
     if (flicked != VrBreakEvent::None)
       events.action = flicked;
 
     // What opens: a revolver's cylinder or loading gate, or the action
     const char* opened = swung ? (looping ? "loading gate" : "cylinder") : "action";
-    VrVector3 breech = action.active ? action.breech : magazine.well;
+    VrVector3 breech = action.active ? action.breech : well;
 
     switch (events.action) {
       case VrBreakEvent::Opened:
@@ -547,11 +558,19 @@ namespace dxvk {
       magazine.active = false;
 
     // A weapon loaded round by round takes nothing out: its rounds go in
-    // from a handful
-    if (looping)
+    // from a handful. The magazine release drops an empty magazine,
+    // wherever the left hand is.
+    bool dropped = button == VrWeaponButton::DropMagazine && input.well && !looping
+      && m_magazine.state() == VrMagazineState::InWeapon;
+
+    if (looping) {
       events.round = updateRounds(input, character, weapon, magazine.active, magazine.closed);
-    else
+    } else if (dropped) {
+      m_magazine.empty();
+      events.magazine = VrMagazineEvent::Released;
+    } else {
       events.magazine = m_magazine.update(magazine);
+    }
 
     // What the hand loads the weapon with
     const char* load = hinged ? "shells" : (swung ? "speed loader" : (input.fired ? "round" : "magazine"));
@@ -564,6 +583,16 @@ namespace dxvk {
           input.rack && clip > 0);
 
         // Without a rack part, changing the magazine clears a jam
+        if (!input.rack)
+          clearJam(weapon, "its magazine was taken out");
+        break;
+
+      case VrMagazineEvent::Released:
+        m_heldAmmo = nullptr;
+        Logger::info(str::format("VR: The magazine release of '", weaponName(weapon), "' is pressed"));
+        ejectMagazine(character, weapon, input.animation ? &input.animation->out : nullptr, well,
+          input.rack && clip > 0);
+
         if (!input.rack)
           clearJam(weapon, "its magazine was taken out");
         break;
@@ -656,8 +685,7 @@ namespace dxvk {
     // A bolt action's bolt is worked by hand, never sent home by a button
     bool bolt = input.animation && input.animation->hasRack && vrIsBoltHandle(input.animation->rack.part.c_str());
 
-    m_slideReleasable = m_lockedBack && m_pendingFill && m_magazine.state() == VrMagazineState::InWeapon
-      && !m_rack.held() && !bolt;
+    m_button = offeredButton(input, looping, hinged, swung, bolt);
 
     if (!input.rack)
       m_rackRest = 0.0f;
@@ -672,6 +700,36 @@ namespace dxvk {
       showNoAmmo();
 
     return events;
+  }
+
+
+  VrWeaponButton VrManualReload::offeredButton(const VrManualReloadInput& input, bool looping, bool hinged,
+      bool swung, bool bolt) const {
+    // The left hand on the rack part or the lock works them itself
+    if (!input.rightHand || m_rack.held() || m_lock.held())
+      return VrWeaponButton::None;
+
+    if (m_lockedBack && m_pendingFill && m_magazine.state() == VrMagazineState::InWeapon)
+      return bolt ? VrWeaponButton::None : VrWeaponButton::ReleaseSlide;
+
+    if (swung) {
+      if (!m_flick.open())
+        return m_lastClip <= 0 ? VrWeaponButton::OpenCylinder : VrWeaponButton::None;
+
+      bool loading = m_magazine.state() == VrMagazineState::Seating || m_rounds.state() == VrRoundState::Loading;
+      return loading ? VrWeaponButton::None : VrWeaponButton::CloseCylinder;
+    }
+
+    // A magazine is empty with nothing in the clip (no clip at all once
+    // the last round of its type is gone), or only the round in the
+    // chamber; a fresh one waits for the rack part
+    bool empty = m_lastClip <= (input.rack ? 1 : 0);
+    bool shut  = input.lock && !m_lock.open();
+
+    bool drops = input.well && !looping && !hinged && !input.fired && !shut && !m_pendingFill && empty
+      && m_magazine.state() == VrMagazineState::InWeapon;
+
+    return drops ? VrWeaponButton::DropMagazine : VrWeaponButton::None;
   }
 
 

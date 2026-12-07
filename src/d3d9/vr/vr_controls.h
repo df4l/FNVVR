@@ -220,20 +220,20 @@ namespace dxvk {
     }
 
     /**
-     * \brief Makes A release the slide when it would activate nothing
+     * \brief Makes A work the weapon in the hand when it would activate nothing
      *
-     * \param [in] releases Whether no prompt is shown and a press would
-     *    chamber a round, see VrActionFilter
+     * \param [in] works Whether no prompt is shown and a press would work
+     *    the weapon, see VrActionFilter
      */
-    void setSlideReleasable(bool releases) {
-      m_filter.setActivateReleasesSlide(releases);
+    void setWeaponButton(bool works) {
+      m_filter.setActivateWorksWeapon(works);
     }
 
     /**
-     * \brief Whether A released the slide in the last update, see VrActionFilter
+     * \brief Whether A went to the weapon in the last update, see VrActionFilter
      */
-    bool slideReleased() const {
-      return m_filter.slideReleased();
+    bool weaponButtonPressed() const {
+      return m_filter.weaponButtonPressed();
     }
 
     /**

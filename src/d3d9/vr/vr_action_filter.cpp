@@ -21,7 +21,7 @@ namespace dxvk {
     }
 
     m_blocked &= actions.pressed;
-    m_slideReleased = false;
+    m_weaponPressed = false;
 
     VrActionState result = actions;
     result.pressed &= ~m_blocked;
@@ -75,14 +75,14 @@ namespace dxvk {
     bool down = actions.isPressed(VrAction::Activate);
 
     if (down && !m_activateDown) {
-      m_pressReleases = m_activateReleases;
-      m_slideReleased = m_pressReleases;
-      m_pressOpens    = m_activateOpens && !m_pressReleases;
+      m_pressWorks    = m_activateWorks;
+      m_weaponPressed = m_pressWorks;
+      m_pressOpens    = m_activateOpens && !m_pressWorks;
     }
 
     m_activateDown = down;
 
-    if (down && (m_pressReleases || m_pressOpens))
+    if (down && (m_pressWorks || m_pressOpens))
       actions.setPressed(VrAction::Activate, false);
 
     return down && m_pressOpens;
