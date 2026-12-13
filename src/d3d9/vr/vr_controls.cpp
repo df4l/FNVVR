@@ -297,6 +297,7 @@ namespace dxvk {
     pointerInput.surface     = surface;
     pointerInput.padUsed     = padUsed;
     pointerInput.overTarget  = overTarget;
+    pointerInput.surfaceKeepsTriggers = m_minigamePad.active && m_minigamePad.surfaceKeepsTriggers;
 
     pointerInput.triggers[uint32_t(VrHand::Left)]  = actions.isPressed(VrAction::MenuLeftTrigger);
     pointerInput.triggers[uint32_t(VrHand::Right)] = actions.isPressed(VrAction::MenuRightTrigger);

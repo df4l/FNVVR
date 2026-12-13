@@ -53,6 +53,10 @@ namespace dxvk {
     /// where the interface sees a target everywhere
     bool     decidesTarget = false;
     bool     overTarget    = true;
+    /// The triggers of a laser on the scene's surface stay the gamepad's
+    /// instead of clicking on it: the roulette's RT and LT set the stake
+    /// while the laser moves the selector
+    bool     surfaceKeepsTriggers = false;
   };
 
   /**

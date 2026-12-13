@@ -116,7 +116,7 @@ namespace dxvk {
     }
 
     state.cursorActive  = m_cursorActive;
-    state.triggersTaken = m_cursorActive || state.surface.hit;
+    state.triggersTaken = m_cursorActive || (state.surface.hit && !input.surfaceKeepsTriggers);
 
     if (m_cursorActive) {
       state.cursor = hit.uv;

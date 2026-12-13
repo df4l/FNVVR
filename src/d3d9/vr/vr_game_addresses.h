@@ -1361,18 +1361,10 @@ namespace dxvk {
     /**
      * RouletteMenu: the bet selector's position on the felt, written by the
      * menu while a stick or the mouse moves, within the limits of the
-     * RouletteSelector constants; the bets placed (BSSimpleList of
-     * RouletteBet*, the bet's id at +4); ComputeHoveredTileID (__thiscall on
-     * the menu, returns the bet under the selector, RouletteNoBet or more if
-     * none).
+     * RouletteSelector constants.
      */
     constexpr uintptr_t RouletteSelectorX    = 0x3FD4;
     constexpr uintptr_t RouletteSelectorY    = 0x3FD8;
-    constexpr uintptr_t RouletteBetList      = 0x3E78;
-    constexpr uintptr_t RouletteBetId        = 0x04;
-    constexpr uintptr_t RouletteHoveredBet   = 0x007BF390;
-    constexpr uint8_t   RouletteHoveredBetPrologue[] = { 0x55, 0x8B, 0xEC };
-    constexpr uint32_t  RouletteNoBet        = 159;
     constexpr float     RouletteSelectorMinX = -27.5f;
     constexpr float     RouletteSelectorMaxX = 28.0f;
     constexpr float     RouletteSelectorMinY = -13.3f;

@@ -32,7 +32,6 @@ namespace dxvk {
     using MenuTileFn      = void* (__cdecl*)(uint32_t menuId);
     using SceneFn         = void  (__cdecl*)();
     using GetFloatFn      = float (__thiscall*)(void* tile, uint32_t trait);
-    using HoveredBetFn    = uint32_t (__thiscall*)(void* menu);
     using MainFn          = void  (__thiscall*)(void* main);
     using ScreenFn        = void  (__thiscall*)(void* main, void* screen, void* renderer);
     using DrawFn          = void  (__thiscall*)(void* menu, void* texture, uint32_t clearFlags, void* target);
@@ -483,7 +482,6 @@ namespace dxvk {
   std::unique_ptr<VrMinigames> VrMinigames::create(IDirect3DDevice9* device, IVRBackend& backend) {
     bool found = !g_minigames
       && VrGameMemory::matches(VrGame::IsTopMenu, VrGame::IsTopMenuPrologue, sizeof(VrGame::IsTopMenuPrologue))
-      && VrGameMemory::matches(VrGame::RouletteHoveredBet, VrGame::RouletteHoveredBetPrologue, sizeof(VrGame::RouletteHoveredBetPrologue))
       && VrGameMemory::matches(VrGame::GetActivateRef, VrGame::GetActivateRefPrologue, sizeof(VrGame::GetActivateRefPrologue))
       && VrGameMemory::matchesUnlessRewritten(VrGame::RefGet3D, VrGame::RefGet3DPrologue, sizeof(VrGame::RefGet3DPrologue))
       && VrGameMemory::readable(VrGame::ProcessActors, sizeof(uintptr_t))
@@ -721,7 +719,6 @@ namespace dxvk {
     m_pulseFrames = 0;
     m_hasSurface  = false;
     m_handDrives  = true;
-    m_betTrigger  = false;
     m_pinAngle    = 0.0f;
     m_caravanCard = -1;
     m_caravanSlot = -1;
@@ -2069,15 +2066,12 @@ namespace dxvk {
   void VrMinigames::updateRoulette(const VrPointerSurfaceState& pointer) {
     void* menu = global<void*>(VrGame::RouletteInstance);
 
-    if (!menu || field<uint32_t>(menu, VrGame::MinigameState) != VrGame::RouletteStateBet) {
-      m_betTrigger = false;
-      return;
-    }
+    // The laser only moves the selector: RT and LT set the stake, A places
+    // a chip and Y takes it back, as the menu's own hints say (issue #35)
+    m_pad.surfaceKeepsTriggers = true;
 
-    if (!pointer.hit) {
-      m_betTrigger = false;
+    if (!menu || field<uint32_t>(menu, VrGame::MinigameState) != VrGame::RouletteStateBet || !pointer.hit)
       return;
-    }
 
     VrVector3 centre = {
       0.5f * (VrGame::RouletteSelectorMinX + VrGame::RouletteSelectorMaxX),
@@ -2099,28 +2093,6 @@ namespace dxvk {
     m_selectorNudge = -m_selectorNudge;
     m_pad.driveLeftX = true;
     m_pad.leftX      = Nudge * float(m_selectorNudge);
-
-    bool pressed = pointer.trigger && !m_betTrigger;
-    m_betTrigger = pointer.trigger;
-
-    if (!pressed)
-      return;
-
-    uint32_t bet = game<HoveredBetFn>(VrGame::RouletteHoveredBet)(menu);
-
-    if (bet >= VrGame::RouletteNoBet)
-      return;
-
-    // The same trigger takes a chip back from a bet that has one
-    bool placed = false;
-
-    for (auto list = field<uint8_t*>(menu, VrGame::RouletteBetList); list && !placed; list = field<uint8_t*>(list, 4)) {
-      void* item = field<void*>(list, 0);
-      placed = item && field<uint32_t>(item, VrGame::RouletteBetId) == bet;
-    }
-
-    press(placed ? VrGamepadButton::Y : VrGamepadButton::A);
-    m_backend.applyHaptic(pointer.hand, 0.3f, HapticTick);
   }
 
 
