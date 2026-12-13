@@ -1995,6 +1995,10 @@ namespace dxvk {
     VrGameCameraPose head, rightHand, leftHand;
     hands.frameTime = dt;
 
+    auto now = high_resolution_clock::now();
+    hands.handTime = std::chrono::duration<float>(now - m_manualReloadTime).count();
+    m_manualReloadTime = now;
+
     bool tracked = state == VrGameStateKind::InGame && m_hasReference && m_hasHeadPose
       && right.isActive && left.isActive && input.hasActions;
 

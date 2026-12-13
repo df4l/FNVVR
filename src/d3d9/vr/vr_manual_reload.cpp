@@ -470,12 +470,12 @@ namespace dxvk {
     VrFlickInput flick;
     flick.active  = magazine.active && swung;
     flick.blocked = m_magazine.state() == VrMagazineState::Seating || m_rounds.state() == VrRoundState::Loading;
-    flick.dt      = input.frameTime;
+    flick.dt      = input.handTime;
 
     if (flick.active && hasLastRight) {
       const VrGameCameraPose& right = *input.rightHand;
       VrVector3 axis = right.forward * input.roll->x + right.up * input.roll->y + right.right * input.roll->z;
-      VrVector3 turn = vrTurnVelocity(lastRight, right, input.frameTime);
+      VrVector3 turn = vrTurnVelocity(lastRight, right, input.handTime);
       flick.roll  = vrDot(turn, axis);
       flick.sweep = vrLength(turn - axis * flick.roll);
     }

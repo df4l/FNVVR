@@ -89,6 +89,9 @@ namespace dxvk {
     bool                    pressButton = false;
     /// Time since the last frame, in seconds
     float                   frameTime = 0.0f;
+    /// Time since the hands were last seen, by the clock, in seconds: more
+    /// than frameTime when the game misses the display's frames
+    float                   handTime = 0.0f;
     /// The game's reload animation of the weapon, for its sounds, or
     /// \c nullptr
     const VrReloadAnimation* animation = nullptr;

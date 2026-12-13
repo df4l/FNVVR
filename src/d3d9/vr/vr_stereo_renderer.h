@@ -578,8 +578,11 @@ namespace dxvk {
     // The other actors look at the head
     std::unique_ptr<VrNpcGaze> m_npcGaze;
 
-    // Reloading with the hands
+    // Reloading with the hands, and when it last saw them: a flick is
+    // timed by the clock, the predicted period is too short when the game
+    // misses frames
     std::unique_ptr<VrManualReload> m_manualReload;
+    high_resolution_clock::time_point m_manualReloadTime;
 
     // What a grabbed living actor does, used by m_physicsGrab
     std::unique_ptr<VrNpcReaction> m_npcReaction;
