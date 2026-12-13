@@ -2089,10 +2089,14 @@ namespace dxvk {
     field<float>(menu, VrGame::RouletteSelectorX) = clamp(point.x, VrGame::RouletteSelectorMinX, VrGame::RouletteSelectorMaxX);
     field<float>(menu, VrGame::RouletteSelectorY) = clamp(point.y, VrGame::RouletteSelectorMinY, VrGame::RouletteSelectorMaxY);
 
+    // InterfaceManager::GetKeyboardInputCodeFromControllerInput reads LT
+    // only in a frame without a new stick direction: the nudge stops while
+    // LT is held, or LT never lowers the stake (issue #35)
     constexpr float Nudge = 8200.0f / 32767.0f;
     m_selectorNudge = -m_selectorNudge;
     m_pad.driveLeftX = true;
     m_pad.leftX      = Nudge * float(m_selectorNudge);
+    m_pad.leftXYieldsToLeftTrigger = true;
   }
 
 

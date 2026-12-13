@@ -212,7 +212,7 @@ namespace dxvk {
     pad.buttons &= ~minigame.noButtons;
     pad.buttons |= minigame.buttons;
 
-    if (minigame.driveLeftX)
+    if (minigame.driveLeftX && !(minigame.leftXYieldsToLeftTrigger && pad.leftTrigger))
       pad.thumbLeftX = thumbValue(minigame.leftX);
 
     if (minigame.driveRightX)
