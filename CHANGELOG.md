@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes (reported by Darth-Postal, issues #33, #34, #35)
+
+- **Revolvers tilted at ease stay closed** (#33): when the game ran below the headset's rate, the flick was measured over a longer time than intended, so a slow tilt to the left swung the cylinder out. It is now timed by the clock: about 45 degrees of roll around the barrel within 0.15 s.
+- **`off` works in `dxvk.conf`** (#34): on/off options only took `True` or `False`, and `d3d9.vrHideGameWindow = off` was ignored without a word. They now also take `on`, `off`, `yes`, `no`, `1` and `0`, and a value the mod cannot read is reported in the log.
+- **Roulette stakes** (#35): the trigger aimed at the felt placed a chip and took it back, so RT could not raise a bet. The laser now only moves the selector; as the hints at the bottom say, RT and LT raise and lower the stake, A places a chip and Y takes it back.
+
 ## v1.2.2 (2026-12-07, since v1.2.1 `a3ef9bc5`)
 
 ### Performance
