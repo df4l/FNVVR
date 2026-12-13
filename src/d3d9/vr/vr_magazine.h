@@ -848,7 +848,7 @@ namespace dxvk {
     /// How fast the barrel itself turns (the rest of the hand's turn), in
     /// radians per second
     float sweep = 0.0f;
-    /// Time since the last frame, in seconds
+    /// Time since the last frame, by the clock, in seconds
     float dt = 0.0f;
   };
 
@@ -859,8 +859,9 @@ namespace dxvk {
     /// How far the hand must turn about the barrel within the window, in
     /// radians (about 45 degrees)
     float angle  = 0.8f;
-    /// How long that turn may take, in seconds
-    float window = 0.2f;
+    /// How long that turn may take, in seconds: a wrist tilted at ease
+    /// takes longer (findings/reload.md §12)
+    float window = 0.15f;
     /// How far the barrel may turn meanwhile, as a share of that turn: an
     /// arm swung or a weapon aimed turns the barrel, a flick turns about it
     float sweep  = 1.0f;

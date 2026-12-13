@@ -1158,6 +1158,27 @@ TEST_CASE(flick_needs_a_wide_quick_turn_about_the_barrel) {
 }
 
 
+TEST_CASE(flick_is_timed_by_the_clock) {
+  VrFlickHand cylinder;
+
+  // A wrist tilted at ease while the game runs at half the display's rate
+  // (issue #33): 4 rad/s in frames of 22 ms for half a second
+  for (int i = 0; i < 23; i++)
+    CHECK(cylinder.update(flick(4.0f, 0.0f, 0.022f)) == VrBreakEvent::None);
+
+  // The hand unseen for longer than the window: what it turned meanwhile
+  // is not a flick
+  CHECK(cylinder.update(flick(100.0f, 0.0f, 0.5f)) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::None);
+  CHECK(!cylinder.open());
+
+  // A flick at half rate still opens
+  CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::None);
+  CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::Opened);
+}
+
+
 TEST_CASE(flick_is_ignored_while_blocked) {
   VrFlickHand cylinder;
 
