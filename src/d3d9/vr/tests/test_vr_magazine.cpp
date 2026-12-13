@@ -1117,8 +1117,8 @@ TEST_CASE(turn_velocity_of_a_hand) {
 TEST_CASE(flick_opens_and_closes_the_cylinder) {
   VrFlickHand cylinder;
 
-  // 10 rad/s: 0.8 rad in 8 frames of 11 ms
-  CHECK(flickFor(cylinder, 7, 10.0f) == VrBreakEvent::None);
+  // 10 rad/s: 1.05 rad in 10 frames of 11 ms
+  CHECK(flickFor(cylinder, 9, 10.0f) == VrBreakEvent::None);
   CHECK(cylinder.update(flick(10.0f)) == VrBreakEvent::Opened);
   CHECK(cylinder.open());
 
@@ -1173,8 +1173,9 @@ TEST_CASE(flick_is_timed_by_the_clock) {
   CHECK(!cylinder.open());
 
   // A flick at half rate still opens
-  CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::None);
+  for (int i = 0; i < 3; i++)
+    CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::None);
+
   CHECK(cylinder.update(flick(10.0f, 0.0f, 0.022f)) == VrBreakEvent::Opened);
 }
 
@@ -1195,13 +1196,34 @@ TEST_CASE(flick_is_ignored_while_blocked) {
   VrFlickInput inactive = flick(20.0f);
   inactive.active = false;
   CHECK(cylinder.update(inactive) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
-  CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::None);
+  CHECK(flickFor(cylinder, 4, 20.0f) == VrBreakEvent::None);
   CHECK(cylinder.update(flick(20.0f)) == VrBreakEvent::Opened);
 
   cylinder.reset();
   CHECK(!cylinder.open());
+}
+
+
+TEST_CASE(flick_angle_can_be_raised_or_turned_off) {
+  // Wrist rocked at ease (issue #33): 6 rad/s, 0.9 rad within the window,
+  // more than the old 45 degrees and less than the 60 of today
+  VrFlickHand cylinder;
+  CHECK(flickFor(cylinder, 20, 6.0f) == VrBreakEvent::None);
+  CHECK(!cylinder.open());
+
+  // Raised to 90 degrees, a quick flick of 10 rad/s no longer opens it
+  VrFlickHand stiff;
+  stiff.setAngle(1.57f);
+  CHECK(flickFor(stiff, 20, 10.0f) == VrBreakEvent::None);
+  CHECK(flickFor(stiff, 20, 14.0f) == VrBreakEvent::Opened);
+
+  // Off, nothing does, and the button still works
+  VrFlickHand off;
+  off.setAngle(0.0f);
+  CHECK(flickFor(off, 20, 40.0f) == VrBreakEvent::None);
+  CHECK(off.toggle() == VrBreakEvent::Opened);
+  CHECK(flickFor(off, 20, -40.0f) == VrBreakEvent::None);
+  CHECK(off.open());
 }
 
 

@@ -232,6 +232,16 @@ namespace dxvk {
     }
 
     /**
+     * \brief Sets how far a revolver is turned about its barrel to flick
+     *    it open or closed, see VrFlickReach::angle
+     *
+     * \param [in] angle In radians, 0 leaves the cylinder to the button
+     */
+    void setFlickAngle(float angle) {
+      m_flick.setAngle(angle);
+    }
+
+    /**
      * \brief Follows the hands and reloads the weapon in the right hand
      *
      * Called once per frame on the game's main thread, while the game
