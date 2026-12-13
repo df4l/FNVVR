@@ -238,6 +238,32 @@ TEST_CASE(minigame_controls_change_the_gamepad) {
 }
 
 
+TEST_CASE(roulette_nudge_leaves_the_left_trigger_alone) {
+  // The interface reads LT only in a frame without a new stick direction
+  // (issue #35): the selector's nudge stops while LT is held
+  VrMinigamePad minigame;
+  minigame.driveLeftX = true;
+  minigame.leftX      = 0.25f;
+  minigame.leftXYieldsToLeftTrigger = true;
+
+  VrPadState pad;
+  vrApplyMinigamePad(pad, minigame);
+  CHECK(pad.thumbLeftX > 7849);
+
+  pad = VrPadState();
+  pad.leftTrigger = 0xFF;
+  vrApplyMinigamePad(pad, minigame);
+  CHECK(pad.thumbLeftX == 0);
+  CHECK(pad.leftTrigger == 0xFF);
+
+  // RT, read before the stick, keeps the nudge
+  pad = VrPadState();
+  pad.rightTrigger = 0xFF;
+  vrApplyMinigamePad(pad, minigame);
+  CHECK(pad.thumbLeftX > 7849);
+}
+
+
 TEST_CASE(loot_list_scrolls_with_the_stick_of_its_hand) {
   VrActionState actions;
   actions.move = { 0.1f, 0.9f };
