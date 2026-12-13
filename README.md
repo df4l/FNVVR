@@ -70,7 +70,7 @@ Questions, bug reports, suggestions and testing happen on the [Discord server](h
 
 ## Configuration
 
-Most options are in the game, under Settings > VR. The rest are read from `dxvk.conf` next to the executable; the choices made in the game are saved in `fnvvr/vr_options.ini` and override `dxvk.conf`, which is never rewritten. The main options are below; the full list, with every supported value, is in `dxvk.conf`.
+Most options are in the game, under Settings > VR. The rest are read from `dxvk.conf` next to the executable; the choices made in the game are saved in `fnvvr/vr_options.ini` and override `dxvk.conf`, which is never rewritten. The main options are below; the full list, with every supported value, is in `dxvk.conf`. An on/off option takes `True` or `False` (`on`, `off`, `yes`, `no`, `1` and `0` work too); a value the mod cannot read is ignored, with a warning in the log.
 
 | Option | Default | Purpose |
 |--------|---------|---------|
