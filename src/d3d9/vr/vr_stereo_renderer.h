@@ -269,6 +269,16 @@ namespace dxvk {
     }
 
     /**
+     * \brief Sets how far a revolver is flicked to open or close it
+     *
+     * \param [in] angle In radians, from dxvk.conf, 0 turns the flick off
+     */
+    void setRevolverFlickAngle(float angle) {
+      if (m_manualReload)
+        m_manualReload->setFlickAngle(angle);
+    }
+
+    /**
      * \brief Turns the pushing spheres of the free hands on or off
      *
      * \param [in] enabled Off, the hands no longer push objects

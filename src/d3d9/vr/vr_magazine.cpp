@@ -567,8 +567,8 @@ namespace dxvk {
 
     // The wrist turning back after a flick is not part of the next one
     // Nor is a turn over a frame longer than the window: the hand was not
-    // seen meanwhile
-    if (!input.active || input.blocked || m_wait > 0.0f || input.dt > m_reach.window) {
+    // seen meanwhile. An angle of 0 leaves the cylinder to the button.
+    if (!input.active || input.blocked || m_wait > 0.0f || input.dt > m_reach.window || m_reach.angle <= 0.0f) {
       forget();
       return VrBreakEvent::None;
     }

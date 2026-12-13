@@ -123,6 +123,27 @@ namespace dxvk {
       return handling;
     }
 
+    /**
+     * \brief Reads how far a revolver is turned about its barrel to flick
+     *    it open or closed
+     *
+     * In degrees in dxvk.conf, kept between 0 (no flick, the button alone)
+     * and 180 (findings/reload.md §12).
+     */
+    float readRevolverFlickAngle(const Config& config) {
+      constexpr float Pi = 3.14159265f;
+      constexpr float DefaultDegrees = VrFlickReach().angle * 180.0f / Pi;
+      float degrees = std::clamp(config.getOption<float>("d3d9.vrRevolverFlickAngle", DefaultDegrees), 0.0f, 180.0f);
+
+      if (std::abs(degrees - DefaultDegrees) >= 0.5f) {
+        Logger::info(degrees > 0.0f
+          ? str::format("VR: A revolver opens with a flick of ", degrees, " degrees about its barrel")
+          : std::string("VR: A revolver opens and closes with the button only, not with a flick"));
+      }
+
+      return degrees * Pi / 180.0f;
+    }
+
   }
 
 
@@ -303,6 +324,7 @@ namespace dxvk {
     g_vrSystem->m_pipBoyAngle = options.pipBoyAngle;
     g_vrSystem->m_pipBoyTouch = config.getOption<bool>("d3d9.vrPipBoyTouch", true);
     g_vrSystem->m_manualReload = options.manualReload;
+    g_vrSystem->m_revolverFlickAngle = readRevolverFlickAngle(config);
     g_vrSystem->m_handPush = config.getOption<bool>("d3d9.vrHandPush", true);
     g_vrSystem->m_npcHandling = readNpcHandling(config);
     g_vrSystem->m_eyeAspect = config.getOption<bool>("d3d9.vrEyeAspect", true);
@@ -433,6 +455,7 @@ namespace dxvk {
       m_stereoRenderer->setPipBoyScale(m_pipBoyScale);
       m_stereoRenderer->setPipBoyAngle(m_pipBoyAngle);
       m_stereoRenderer->setManualReload(m_manualReload);
+      m_stereoRenderer->setRevolverFlickAngle(m_revolverFlickAngle);
       m_stereoRenderer->setSneakConfig(m_sneakConfig);
     }
 
