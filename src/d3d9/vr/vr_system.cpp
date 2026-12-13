@@ -525,6 +525,7 @@ namespace dxvk {
       m_stereoRenderer->setMinigamesEnabled(m_immersiveMinigames);
       m_stereoRenderer->setScopesEnabled(m_scopes);
       m_stereoRenderer->setManualReload(m_manualReload);
+      m_stereoRenderer->setRevolverFlickAngle(m_revolverFlickAngle);
       m_stereoRenderer->setRoomscale(m_roomscale);
       m_stereoRenderer->setFoveationEnabled(m_foveation);
       m_stereoRenderer->setPerformanceMode(m_hideDecals);
