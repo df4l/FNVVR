@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.2.3 (2026-12-14, since v1.2.2 `ca974468`)
 
 ### Fixes (reported by Darth-Postal, issues #33, #34, #35)
 
