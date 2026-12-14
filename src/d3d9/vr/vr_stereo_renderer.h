@@ -269,6 +269,16 @@ namespace dxvk {
     }
 
     /**
+     * \brief Sets how far a revolver is flicked to open or close it
+     *
+     * \param [in] angle In radians, from dxvk.conf, 0 turns the flick off
+     */
+    void setRevolverFlickAngle(float angle) {
+      if (m_manualReload)
+        m_manualReload->setFlickAngle(angle);
+    }
+
+    /**
      * \brief Turns the pushing spheres of the free hands on or off
      *
      * \param [in] enabled Off, the hands no longer push objects
@@ -578,8 +588,11 @@ namespace dxvk {
     // The other actors look at the head
     std::unique_ptr<VrNpcGaze> m_npcGaze;
 
-    // Reloading with the hands
+    // Reloading with the hands, and when it last saw them: a flick is
+    // timed by the clock, the predicted period is too short when the game
+    // misses frames
     std::unique_ptr<VrManualReload> m_manualReload;
+    high_resolution_clock::time_point m_manualReloadTime;
 
     // What a grabbed living actor does, used by m_physicsGrab
     std::unique_ptr<VrNpcReaction> m_npcReaction;

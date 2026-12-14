@@ -1580,6 +1580,13 @@ namespace dxvk {
   }
 
 
+  void Config::logInvalidOption(
+    const char*         option,
+    const std::string&  value) {
+    Logger::warn(str::format("Config: Ignoring invalid value '", value, "' of ", option));
+  }
+
+
   bool Config::parseOptionValue(
     const std::string&  value,
           std::string&  result) {
@@ -1591,9 +1598,16 @@ namespace dxvk {
   bool Config::parseOptionValue(
     const std::string&  value,
           bool&         result) {
-    static const std::array<std::pair<const char*, bool>, 2> s_lookup = {{
+    // Players write the README's on/off as often as True/False
+    static const std::array<std::pair<const char*, bool>, 8> s_lookup = {{
       { "true",  true  },
       { "false", false },
+      { "on",    true  },
+      { "off",   false },
+      { "yes",   true  },
+      { "no",    false },
+      { "1",     true  },
+      { "0",     false },
     }};
 
     return parseStringOption(value,

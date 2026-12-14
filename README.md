@@ -70,7 +70,7 @@ Questions, bug reports, suggestions and testing happen on the [Discord server](h
 
 ## Configuration
 
-Most options are in the game, under Settings > VR. The rest are read from `dxvk.conf` next to the executable; the choices made in the game are saved in `fnvvr/vr_options.ini` and override `dxvk.conf`, which is never rewritten. The main options are below; the full list, with every supported value, is in `dxvk.conf`.
+Most options are in the game, under Settings > VR. The rest are read from `dxvk.conf` next to the executable; the choices made in the game are saved in `fnvvr/vr_options.ini` and override `dxvk.conf`, which is never rewritten. The main options are below; the full list, with every supported value, is in `dxvk.conf`. An on/off option takes `True` or `False` (`on`, `off`, `yes`, `no`, `1` and `0` work too); a value the mod cannot read is ignored, with a warning in the log.
 
 | Option | Default | Purpose |
 |--------|---------|---------|
@@ -83,6 +83,7 @@ Most options are in the game, under Settings > VR. The rest are read from `dxvk.
 | `d3d9.vrHudDistance`, `d3d9.vrHudWidth`, `d3d9.vrHudHeight`, `d3d9.vrHudMessagesOffset` | 1, 1.5, -0.15, 0.25 | Head-anchored HUD and menu panel, in metres. |
 | `d3d9.vrWeaponInHand` | on | Draws the first-person weapon in the right hand and shoots along it. |
 | `d3d9.vrManualReload` | on | Weapons are reloaded with the hands. |
+| `d3d9.vrRevolverFlickAngle` | 60 | Degrees a revolver is turned about its barrel in a quick flick to open or close its cylinder; 0 leaves it to A. |
 | `d3d9.vrMeleeHitSpeed`, `d3d9.vrMeleeHitsPerSecond` | 2, 3 | How fast a swing must be to hit, and how often a target can be hit. |
 | `d3d9.vrNpcKnockDownSpeed`, `d3d9.vrNpcStrengthNeeded`, `d3d9.vrNpcActionPointCost` | 1, 1, 1 | Handling a living actor with the hands: factors on the hand speed that knocks it down, the Strength you need to hold it, and the action points it costs. |
 | `d3d9.vrScopes`, `d3d9.vrScopeResolution` | on, 768 | Scope lenses and the size of their image. |

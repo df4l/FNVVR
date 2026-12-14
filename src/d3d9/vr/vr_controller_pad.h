@@ -35,6 +35,10 @@ namespace dxvk {
     /// Left and right stick X, in [-1, 1]
     bool     driveLeftX  = false;
     float    leftX       = 0.0f;
+    /// The left stick X is left to the controllers while LT is pressed:
+    /// the interface reads LT only in a frame without a new stick
+    /// direction, and the roulette's nudge gives one in every frame
+    bool     leftXYieldsToLeftTrigger = false;
     bool     driveRightX = false;
     float    rightX      = 0.0f;
     /// Keeps the triggers from the game, which some of these menus bind to
@@ -53,6 +57,10 @@ namespace dxvk {
     /// where the interface sees a target everywhere
     bool     decidesTarget = false;
     bool     overTarget    = true;
+    /// The triggers of a laser on the scene's surface stay the gamepad's
+    /// instead of clicking on it: the roulette's RT and LT set the stake
+    /// while the laser moves the selector
+    bool     surfaceKeepsTriggers = false;
   };
 
   /**

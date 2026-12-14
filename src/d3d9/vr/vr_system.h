@@ -107,6 +107,7 @@ namespace dxvk {
     bool                                 m_pipBoyTouch = true;
     bool                                 m_immersiveMinigames = true;
     bool                                 m_manualReload = true;
+    float                                m_revolverFlickAngle = VrFlickReach().angle;
     bool                                 m_scopes = true;
     bool                                 m_roomscale = false;
     bool                                 m_foveation = false;

@@ -268,3 +268,35 @@ TEST_CASE(a_surface_is_pointed_at_where_the_panel_is_not) {
   CHECK(!state.surface.hit);
   CHECK(state.cursorActive);
 }
+
+
+TEST_CASE(a_surface_can_leave_the_triggers_to_the_gamepad) {
+  VrMenuPointer pointer;
+
+  VrPanelPlacement panel = makePanel();
+  VrPanelPlacement surface = panel;
+  surface.pose.position.y = -1.0f;
+
+  VrPointerInput input;
+  input.panel   = &panel;
+  input.surface = &surface;
+  input.surfaceKeepsTriggers = true;
+  input.dt      = Frame;
+
+  // The roulette's felt: the laser moves the selector, the triggers stay
+  // the menu's RT and LT (issue #35)
+  input.controllers[1] = pointingAt(0.0f, -1.0f);
+  input.triggers[1] = true;
+  VrPointerState state = pointer.update(input);
+
+  CHECK(state.surface.hit);
+  CHECK(state.beams[1].visible);
+  CHECK(!state.triggersTaken);
+
+  // On the panel the lasers still click
+  input.triggers[1] = false;
+  input.controllers[1] = pointingAt(0.0f, 1.5f);
+  state = pointer.update(input);
+  CHECK(state.cursorActive);
+  CHECK(state.triggersTaken);
+}

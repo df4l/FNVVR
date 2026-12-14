@@ -277,7 +277,6 @@ namespace dxvk {
     VrTableSignals    m_signals;
 
     // Roulette
-    bool              m_betTrigger  = false;
     int32_t           m_selectorNudge = 1;
 
     // Caravan: what the laser is on (a hand card, a track * rows + row,

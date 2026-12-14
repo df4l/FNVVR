@@ -566,7 +566,9 @@ namespace dxvk {
     m_wait = std::max(m_wait - input.dt, 0.0f);
 
     // The wrist turning back after a flick is not part of the next one
-    if (!input.active || input.blocked || m_wait > 0.0f) {
+    // Nor is a turn over a frame longer than the window: the hand was not
+    // seen meanwhile. An angle of 0 leaves the cylinder to the button.
+    if (!input.active || input.blocked || m_wait > 0.0f || input.dt > m_reach.window || m_reach.angle <= 0.0f) {
       forget();
       return VrBreakEvent::None;
     }

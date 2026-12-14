@@ -65,6 +65,8 @@ namespace dxvk {
     bool                                        padUsed = false;
     /// Whether the interface has a tile that takes clicks under its cursor
     bool                                        overTarget = true;
+    /// Whether the triggers stay the gamepad's on the surface
+    bool                                        surfaceKeepsTriggers = false;
     /// Wheel stick, up is positive, in [-1, 1]
     float                                       wheel   = 0.0f;
     /// Time since the previous frame, in seconds

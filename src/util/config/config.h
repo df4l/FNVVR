@@ -74,7 +74,10 @@ namespace dxvk {
       const std::string& value = getOptionValue(option);
 
       T result = fallback;
-      parseOptionValue(value, result);
+
+      if (!parseOptionValue(value, result) && !value.empty())
+        logInvalidOption(option, value);
+
       return result;
     }
 
@@ -113,6 +116,10 @@ namespace dxvk {
 
     std::string getOptionValue(
       const char*         option) const;
+
+    static void logInvalidOption(
+      const char*         option,
+      const std::string&  value);
 
     static bool parseOptionValue(
       const std::string&  value,
