@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes (reported by AirBlack, pull request #36)
+
+- **Shell casings leave the gun in your hand**: they came out where the game animates the weapon in front of your head, which showed when shooting from the hip. They now start at the ejection port of the weapon you hold, and stay there when it is held with both hands.
+
 ## v1.2.3 (2026-12-14, since v1.2.2 `ca974468`)
 
 ### Fixes (reported by Darth-Postal, issues #33, #34, #35)
