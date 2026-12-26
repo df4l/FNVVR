@@ -313,7 +313,7 @@ namespace dxvk {
      *
      * The head's place, height and heading are taken as the reference again
      * at the next stereo frame. Called from the game's options page, on the
-     * game's thread.
+     * game's thread. The headset's own recentring does the same.
      */
     void recenter() {
       m_recenterAsked = true;
@@ -739,6 +739,8 @@ namespace dxvk {
     VrPose m_reference;
     bool   m_hasReference  = false;
     bool   m_recenterAsked = false;
+    // The hands jumped in the game's world this frame, which is no swing
+    bool   m_recentered    = false;
     bool   m_texturesFailed = false;
     bool   m_loggedStart   = false;
     bool   m_loggedFailure = false;

@@ -1022,6 +1022,8 @@ namespace dxvk {
 
 
   void VrStereoRenderer::updateReference(const VrInputState& input) {
+    m_recentered = false;
+
     if ((m_hasReference && !m_recenterAsked) || !input.isHeadTracked)
       return;
 
@@ -1029,7 +1031,8 @@ namespace dxvk {
 
     if (m_hasReference) {
       VrVector3 moved = reference.position - m_reference.position;
-      m_controls.recenter(vrReferenceTurn(m_reference, reference));
+      m_controls.recenter();
+      m_recentered = true;
 
       Logger::info(str::format("VR: The view is recentred, the eyes were ", moved.y, " m above and ",
         std::hypot(moved.x, moved.z), " m beside the character's"));
@@ -1172,6 +1175,9 @@ namespace dxvk {
 
 
   void VrStereoRenderer::trackHead(const VrInputState& input) {
+    if (input.recentered)
+      m_recenterAsked = true;
+
     if (!input.isHeadTracked)
       return;
 
@@ -2171,7 +2177,7 @@ namespace dxvk {
 
     const VrControllerState& right = input.controllers[uint32_t(VrHand::Right)];
 
-    if (state != VrGameStateKind::InGame || !m_hasReference || !right.isActive || !input.isHeadTracked) {
+    if (state != VrGameStateKind::InGame || !m_hasReference || m_recentered || !right.isActive || !input.isHeadTracked) {
       m_meleeSwing->update(nullptr, nullptr, false, false, m_gameCameraPose, m_gameCameraPose, dt);
       m_powerCharge.reset();
       m_powerRefusal.reset();
@@ -2264,7 +2270,7 @@ namespace dxvk {
     for (uint32_t i = 0; i < VrHandCount; i++) {
       const VrControllerState& controller = input.controllers[i];
 
-      if (!punches[i] || !controller.isActive || busy[i] || (m_physicsGrab && m_physicsGrab->holds(VrHand(i))))
+      if (m_recentered || !punches[i] || !controller.isActive || busy[i] || (m_physicsGrab && m_physicsGrab->holds(VrHand(i))))
         continue;
 
       poses[i] = handInGame(controller);

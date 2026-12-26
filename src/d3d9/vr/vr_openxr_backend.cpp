@@ -767,9 +767,15 @@ namespace dxvk {
           loseSession(true);
           break;
 
-        case XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING:
-          Logger::info("VR: The OpenXR play area changes");
-          break;
+        case XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING: {
+          // The headset's recentring gesture moves the local spaces, and
+          // leaves the stage the poses are given in where it is
+          auto& changed = reinterpret_cast<const XrEventDataReferenceSpaceChangePending&>(event);
+          Logger::info(str::format("VR: The OpenXR ", referenceSpaceName(changed.referenceSpaceType),
+            " space was recentred"));
+          m_recentered   = true;
+          m_recenterTime = changed.changeTime;
+        } break;
 
         case XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED:
           if (m_input)
@@ -937,6 +943,12 @@ namespace dxvk {
         input.headPose = vrPoseFromXr(location.pose);
         m_headPosition = input.headPose.position;
       }
+    }
+
+    // The poses before the change are still given in the old space
+    if (m_recentered && XrTime(displayTime) >= m_recenterTime) {
+      input.recentered = true;
+      m_recentered     = false;
     }
 
     if (!m_loggedHead) {

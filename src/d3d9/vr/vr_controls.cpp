@@ -63,9 +63,9 @@ namespace dxvk {
   }
 
 
-  void VrControls::recenter(float turn) {
+  void VrControls::recenter() {
     if (m_headLook)
-      m_headLook->turnReference(turn);
+      m_headLook->recenter();
 
     if (m_sneak)
       m_sneak->recenter();

@@ -139,9 +139,9 @@ namespace dxvk {
   }
 
 
-  void VrHeadLook::turnReference(float angle) {
+  void VrHeadLook::recenter() {
     if (m_active)
-      m_bodyHeading = vrWrapHeading(m_bodyHeading + angle);
+      m_bodyHeading = vrWrapHeading(m_bodyHeading + m_head.yaw);
   }
 
 

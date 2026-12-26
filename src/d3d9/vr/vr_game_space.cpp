@@ -13,11 +13,6 @@ namespace dxvk {
   }
 
 
-  float vrReferenceTurn(const VrPose& from, const VrPose& to) {
-    return vrComputeHeadAngles(vrComputeEyeInReference(from, to)).yaw;
-  }
-
-
   VrPose vrComputeEyeInReference(const VrPose& reference, const VrPose& eyeInTracking) {
     return vrCompose(vrInverse(reference), eyeInTracking);
   }

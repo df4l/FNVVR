@@ -49,17 +49,6 @@ namespace dxvk {
   VrPose vrMakeRecenterReference(const VrPose& head);
 
   /**
-   * \brief Heading from a recenter reference to the one that replaces it
-   *
-   * Headings measured from the new reference are smaller by this angle.
-   *
-   * \param [in] from Reference used so far
-   * \param [in] to Reference taken instead
-   * \returns Angle in radians, clockwise seen from above
-   */
-  float vrReferenceTurn(const VrPose& from, const VrPose& to);
-
-  /**
    * \brief Expresses an eye pose relative to the recenter reference
    *
    * \param [in] reference Result of vrMakeRecenterReference
