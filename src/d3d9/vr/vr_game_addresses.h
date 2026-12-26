@@ -2530,7 +2530,11 @@ namespace dxvk {
      *   the option's value into its row. StartMenu::DoIdle calls it after a
      *   click changes the value and before the option's callback, so the
      *   callback can set the value back and show it again
-     *   (findings/options-menu.md §6).
+     *   (findings/options-menu.md §6);
+     * - StartMenu::DoClick calls the callback at OptionCallback (void
+     *   __cdecl()) of a clicked row, after disabling its list box; a user
+     *   option has none. The pages' list box is at StartMenuOptionsList
+     *   (findings/options-menu.md §7).
      */
     constexpr uintptr_t StartMenuGlobal              = 0x011DAAC0;
     constexpr uintptr_t OptionArray                  = 0x011DAB88;
@@ -2549,6 +2553,7 @@ namespace dxvk {
     constexpr size_t    OptionSize                   = 0x10;
     constexpr size_t    UserOptionSize               = 0x30;
     constexpr uintptr_t StartMenuSettingsList        = 0xB4;
+    constexpr uintptr_t StartMenuOptionsList         = 0x114;
     constexpr uintptr_t StartMenuTile                = 0x04;
     constexpr uintptr_t StartMenuFlags               = 0x1A8;
     constexpr uint32_t  StartMenuOptionsInitialised  = 0x20;
@@ -2557,6 +2562,7 @@ namespace dxvk {
     constexpr uint32_t  OptionMaskSettingsList       = 0x04;
     constexpr uintptr_t OptionArrayData              = 0x04;
     constexpr uintptr_t OptionArrayCount             = 0x08;
+    constexpr uintptr_t OptionCallback               = 0x08;
     constexpr uintptr_t OptionMask                   = 0x0C;
     constexpr uintptr_t ListBoxInitialize            = 0x0075A0D0;
     constexpr uintptr_t SettingsListInitCallSite     = 0x007CBBFD;

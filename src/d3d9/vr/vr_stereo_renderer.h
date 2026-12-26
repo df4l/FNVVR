@@ -309,6 +309,17 @@ namespace dxvk {
     }
 
     /**
+     * \brief Puts the player's eyes back at the character's
+     *
+     * The head's place, height and heading are taken as the reference again
+     * at the next stereo frame. Called from the game's options page, on the
+     * game's thread.
+     */
+    void recenter() {
+      m_recenterAsked = true;
+    }
+
+    /**
      * \brief Changes how the player sneaks
      *
      * Called from the game's options page, on the game's thread.
@@ -727,6 +738,7 @@ namespace dxvk {
 
     VrPose m_reference;
     bool   m_hasReference  = false;
+    bool   m_recenterAsked = false;
     bool   m_texturesFailed = false;
     bool   m_loggedStart   = false;
     bool   m_loggedFailure = false;
@@ -838,6 +850,8 @@ namespace dxvk {
     void hideQuickPanels();
 
     bool updatePowerCharge(const VrInputState& input, int32_t& cost);
+
+    void updateReference(const VrInputState& input);
 
     void updateControls(const VrInputState& input, VrGameStateKind state, bool stereo, float dt);
 

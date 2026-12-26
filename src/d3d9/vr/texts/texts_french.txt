@@ -108,6 +108,12 @@ Désactivé
 [text option.on]
 Activé
 
+[text option.recenter]
+Vue
+
+[text option.recenter.now]
+Recentrer
+
 [text option.turn]
 Rotation
 

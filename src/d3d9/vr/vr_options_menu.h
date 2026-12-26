@@ -18,7 +18,8 @@ namespace dxvk {
    * looks and works like the game's own pages, including the cursor
    * driven by the controllers' lasers. See findings/options-menu.md.
    *
-   * The page's options: snap or smooth turning, the speed of smooth
+   * The page starts with an action, which puts the player's eyes back at the
+   * character's. Its options: snap or smooth turning, the speed of smooth
    * turning, how large the Pip-Boy grows while it is open, whether the
    * weapons are reloaded with the hands, whether the player sneaks with the
    * stick click or by crouching, the scopes' lenses, room-scale walking and
@@ -43,6 +44,9 @@ namespace dxvk {
     /// Tells whether eye-tracked foveation can be turned on
     using FoveationCheckFn = std::function<VrFoveationSupport()>;
 
+    /// Called when the player asks to recenter the view
+    using RecenterFn = std::function<void()>;
+
     /**
      * \brief Hooks the creation of the start menu's options
      *
@@ -55,10 +59,11 @@ namespace dxvk {
      * \param [in] texts The labels of the page, copied
      * \param [in] onConsole Called when the Console entry is chosen
      * \param [in] checkFoveation Called when the player turns foveation on
+     * \param [in] onRecenter Called when the player recenters the view
      * \returns \c false if the executable is not the supported version
      */
     static bool install(const VrOptions& options, const VrTexts& texts, ChangedFn onChanged, ConsoleFn onConsole,
-      FoveationCheckFn checkFoveation);
+      FoveationCheckFn checkFoveation, RecenterFn onRecenter);
 
   };
 

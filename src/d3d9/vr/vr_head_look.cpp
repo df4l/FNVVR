@@ -139,6 +139,12 @@ namespace dxvk {
   }
 
 
+  void VrHeadLook::turnReference(float angle) {
+    if (m_active)
+      m_bodyHeading = vrWrapHeading(m_bodyHeading + angle);
+  }
+
+
   void VrHeadLook::holdBodyHeading(const float* heading) {
     m_holdsBody = heading != nullptr;
 

@@ -53,6 +53,16 @@ namespace dxvk {
     void setSneakConfig(const VrSneakConfig& config);
 
     /**
+     * \brief Follows a change of the recenter reference
+     *
+     * Called before the update that is given the new reference. The view
+     * keeps its heading and the head's height becomes the standing height.
+     *
+     * \param [in] turn What the reference turned, see vrReferenceTurn
+     */
+    void recenter(float turn);
+
+    /**
      * \brief Processes the input sampled for a frame
      *
      * \param [in] input Input returned by the backend

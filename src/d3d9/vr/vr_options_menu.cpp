@@ -42,6 +42,7 @@ namespace dxvk {
     using HeapFn     = void* (__cdecl*)(size_t size);
     using OptionCtorFn = void* (__thiscall*)(void* self, const char* text, void (__cdecl* callback)(), uint32_t mask);
     using UserOptionCallback = void (__cdecl*)(void* option);
+    using RowCallback = void (__cdecl*)();
     // A toggle's value names follow, one pointer per setting; a slider has none
     using UserOptionCtorFn = void* (__cdecl*)(void* self, const char* text, UserOptionCallback callback,
       uint32_t mask, int32_t type, uint32_t count, uint32_t spacing, ...);
@@ -61,6 +62,7 @@ namespace dxvk {
     VrOptionsMenu::ChangedFn     g_onChanged;
     VrOptionsMenu::ConsoleFn     g_onConsole;
     VrOptionsMenu::FoveationCheckFn g_checkFoveation;
+    VrOptionsMenu::RecenterFn    g_onRecenter;
     void*                        g_consoleOption = nullptr;
 
     uint8_t* startMenu() {
@@ -132,6 +134,32 @@ namespace dxvk {
 
       if (g_onConsole)
         g_onConsole();
+    }
+
+
+    // The recenter action is a toggle with a single value, so that clicking
+    // its value or its arrows is a change, which the game reports here. The
+    // value never differs from the default, so resetting the page to its
+    // defaults does not run the action.
+    void __cdecl onRecenterChosen(void* option) {
+      optionValue(option)   = 0u;
+      optionDefault(option) = 0u;
+
+      if (optionsInitialised() && g_onRecenter)
+        g_onRecenter();
+    }
+
+
+    // Clicking the action's row calls this, after the game disabled the
+    // options list as it does before opening another page
+    void __cdecl onRecenterRowClicked() {
+      uint8_t* menu = startMenu();
+
+      if (menu)
+        reinterpret_cast<SetEnabledFn>(VrGame::SetListEnabled)(menu + VrGame::StartMenuOptionsList, true);
+
+      if (g_onRecenter)
+        g_onRecenter();
     }
 
 
@@ -391,6 +419,12 @@ namespace dxvk {
       const char* off = g_texts.text("option.off", "Off");
       const char* on  = g_texts.text("option.on", "On");
 
+      void* recenter = appendUserOption(g_texts.text("option.recenter", "View"), &onRecenterChosen,
+        ToggleType, 1, ArrowSpacing, g_texts.text("option.recenter.now", "Recenter"));
+
+      if (recenter)
+        *reinterpret_cast<RowCallback*>(static_cast<uint8_t*>(recenter) + VrGame::OptionCallback) = &onRecenterRowClicked;
+
       appendUserOption(g_texts.text("option.turn", "Turning"), &onTurnChanged, ToggleType, ToggleValues, ArrowSpacing,
         g_texts.text("option.turn.snap", "Snap"), g_texts.text("option.turn.smooth", "Smooth"));
       appendUserOption(g_texts.text("option.turn.speed", "Smooth turn speed"), &onSpeedChanged,
@@ -520,7 +554,7 @@ namespace dxvk {
 
 
   bool VrOptionsMenu::install(const VrOptions& options, const VrTexts& texts, ChangedFn onChanged, ConsoleFn onConsole,
-      FoveationCheckFn checkFoveation) {
+      FoveationCheckFn checkFoveation, RecenterFn onRecenter) {
     if (!supported()) {
       Logger::warn("VR: The options page is not available, the executable is not the supported version");
       return false;
@@ -531,6 +565,7 @@ namespace dxvk {
     g_onChanged = std::move(onChanged);
     g_onConsole = std::move(onConsole);
     g_checkFoveation = std::move(checkFoveation);
+    g_onRecenter = std::move(onRecenter);
 
     if (!VrGameMemory::redirectCall(VrGame::ControlsOptionAppendCallSite,
         VrGame::OptionArrayAppend, reinterpret_cast<const void*>(&appendControlsEntry))) {

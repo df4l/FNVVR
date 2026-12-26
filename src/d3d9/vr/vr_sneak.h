@@ -45,6 +45,13 @@ namespace dxvk {
     void setConfig(const VrSneakConfig& config);
 
     /**
+     * \brief Takes the head's next height as the standing height
+     */
+    void recenter() {
+      m_crouch.reset();
+    }
+
+    /**
      * \brief Whether the player sneaks by crouching
      */
     bool physical() const {

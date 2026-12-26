@@ -63,6 +63,15 @@ namespace dxvk {
   }
 
 
+  void VrControls::recenter(float turn) {
+    if (m_headLook)
+      m_headLook->turnReference(turn);
+
+    if (m_sneak)
+      m_sneak->recenter();
+  }
+
+
   void VrControls::update(
     const VrInputState&         input,
           VrGameStateKind       state,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Comfort (reported by AirBlack, pull request #36)
+
+- **Recenter the view** (Settings > VR, first line): puts your eyes back at your character's, at the height, place and heading your head has now. The height was only taken once, when the world first appeared, so starting the game seated and standing up later (or the reverse) left you too tall or too short until a restart. With Sneak set to Real crouch, your current height also becomes the standing height. You keep looking the same way.
+
 ### Fixes (reported by AirBlack, pull request #36)
 
 - **Shell casings leave the gun in your hand**: they came out where the game animates the weapon in front of your head, which showed when shooting from the hip. They now start at the ejection port of the weapon you hold, and stay there when it is held with both hands.

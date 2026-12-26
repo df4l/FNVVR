@@ -756,10 +756,7 @@ namespace dxvk {
     VrInputState input = m_backend.pollInput(timing.predictedDisplayTime);
     trackHead(input);
 
-    if (!m_hasReference && input.isHeadTracked) {
-      m_reference    = vrMakeRecenterReference(input.headPose);
-      m_hasReference = true;
-    }
+    updateReference(input);
 
     // The weapon hand decided on the previous frame whether the game aims,
     // the melee guard whether it blocks (the same control), and the gaze
@@ -1021,6 +1018,26 @@ namespace dxvk {
     VrD3D9Bridge::submitEmptyFrame(m_device, m_backend, timing.predictedDisplayTime);
 
     g_originalSwap(main, nullptr);
+  }
+
+
+  void VrStereoRenderer::updateReference(const VrInputState& input) {
+    if ((m_hasReference && !m_recenterAsked) || !input.isHeadTracked)
+      return;
+
+    VrPose reference = vrMakeRecenterReference(input.headPose);
+
+    if (m_hasReference) {
+      VrVector3 moved = reference.position - m_reference.position;
+      m_controls.recenter(vrReferenceTurn(m_reference, reference));
+
+      Logger::info(str::format("VR: The view is recentred, the eyes were ", moved.y, " m above and ",
+        std::hypot(moved.x, moved.z), " m beside the character's"));
+    }
+
+    m_reference     = reference;
+    m_hasReference  = true;
+    m_recenterAsked = false;
   }
 
 

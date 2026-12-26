@@ -353,6 +353,9 @@ namespace dxvk {
       return g_vrSystem && g_vrSystem->m_stereoRenderer
         ? g_vrSystem->m_stereoRenderer->foveationSupport()
         : VrFoveationSupport::NoGpuSupport;
+    }, [] {
+      if (g_vrSystem && g_vrSystem->m_stereoRenderer)
+        g_vrSystem->m_stereoRenderer->recenter();
     });
 
     VrLargeAddress::install(g_vrSystem->m_texts);
