@@ -209,6 +209,27 @@ namespace dxvk {
     constexpr uintptr_t ProjectileCreate         = 0x009BCA60;
 
     /**
+     * Calls to TESObjectWEAP::EjectShellCasing, and the function: __thiscall
+     * with the actor as its stack argument. The first call ends
+     * TESObjectWEAP::Fire for automatic weapons, the second is in
+     * Actor::HandlePostAnimationActions, when the weapon's animation ejects.
+     * The casing starts at the world transform of the CasingNodeName node.
+     * See findings/weapon.md §12.
+     */
+    constexpr uintptr_t EjectCasingCallSites[] = { 0x00524A93, 0x008BB4C5 };
+    constexpr uintptr_t EjectCasing            = 0x00524DB0;
+
+    /**
+     * Call to PlayerCharacter::GetWeaponSightingNode (__thiscall, no
+     * argument) in Main::DrawWorld_MTRender1stPerson (0x00875110), before
+     * the foreground effects such as shell casings: when the game aims down
+     * sights it returns the weapon's sight, and the world camera is moved
+     * from the model's camera node to it while they are drawn.
+     */
+    constexpr uintptr_t EffectSightCallSite = 0x00875650;
+    constexpr uintptr_t WeaponSightingNode  = 0x007721A0;
+
+    /**
      * Call to PlayerCharacter::ApplyAutoAimActor in Projectile::AimProjectile
      * (0x009BD860), which Projectile::Create reaches for the player's
      * projectiles, and the function: __thiscall with 7 stack arguments, see
@@ -381,10 +402,14 @@ namespace dxvk {
     constexpr uint8_t   AnimGroupAimIS           = 0x14;
     constexpr uint8_t   AnimGroupAimISDown       = 0x16;
 
-    /** Nodes of the first-person model: the weapon, under the right hand, and the muzzle in the weapon's model */
+    /**
+     * Nodes of the first-person model: the weapon, under the right hand, and
+     * the muzzle and the ejection port in the weapon's model
+     */
     constexpr char WeaponNodeName[]           = "Weapon";
     constexpr char ProjectileNodeName[]       = "ProjectileNode";
     constexpr char ProjectileNodeAltName[]    = "##ProjectileNode";
+    constexpr char CasingNodeName[]           = "ShellCasingNode";
 
     /** Hand bones of the first-person skeleton (strings 0x010C4C40 and 0x010C4C20) */
     constexpr char LeftHandNodeName[]         = "Bip01 L Hand";

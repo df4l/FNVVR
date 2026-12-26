@@ -824,6 +824,8 @@ namespace dxvk {
 
     // Set before PlaceCamera, used by the update it makes
     uint8_t*         m_main = nullptr;
+    // The first-person camera of the frame being drawn is at the eye
+    bool             m_cameraAtEye = false;
     VrVector3        m_rootPosition;
     VrVector3        m_eyePosition;
 
@@ -895,6 +897,12 @@ namespace dxvk {
     VrVector3        m_aimDirection;
     bool             m_hasAim = false;
     bool             m_loggedFollow = false;
+
+    // Where the weapon in the hand ejects its casings, as the muzzle
+    VrVector3        m_casingOffset;
+    VrGameRotation   m_casingRotation;
+    bool             m_hasCasing = false;
+    bool             m_loggedCasing = false;
 
     // Melee weapon held still in the hand, see placeModel: the weapon node
     // and form it was drawn with, compared but not dereferenced, and its
@@ -1234,6 +1242,28 @@ namespace dxvk {
             void*                 unused,
             float                 dt);
 
+    static void __fastcall ejectCasingHook(
+            uint8_t*              weapon,
+            void*                 unused,
+            uint8_t*              actor);
+
+    static uint8_t* __fastcall effectSightHook(
+            uint8_t*              player,
+            void*                 unused);
+
+    /**
+     * \brief Where the player's weapon is while it is drawn in the hand
+     *
+     * \param [in] shooter Actor using its weapon
+     * \param [out] rootPosition World position of the first-person root,
+     *    which the offsets kept from the last drawing are relative to
+     * \returns \c false unless the player holds the weapon drawn in the
+     *    hand, outside V.A.T.S.
+     */
+    static bool handWeapon(
+      const void*                 shooter,
+            VrVector3&            rootPosition);
+
     /**
      * \brief Where the player's shots start, aimed with the hand
      *
@@ -1247,11 +1277,22 @@ namespace dxvk {
             VrVector3&            muzzle);
 
     /**
-     * \brief Calls a FlameProjectile or BeamProjectile function with
-     *    the shooter's projectile node at the muzzle drawn in the hand
+     * \brief Calls a function of the game with a node of the first-person
+     *    model placed elsewhere in the world
      *
      * The node is restored afterwards: the game animates the first-person
      * model from it.
+     */
+    template<typename Fn>
+    static void withNodeAt(
+            uint8_t*              node,
+      const VrGameRotation&       rotation,
+      const VrVector3&            translation,
+            Fn&&                  call);
+
+    /**
+     * \brief Calls a FlameProjectile or BeamProjectile function with
+     *    the shooter's projectile node at the muzzle drawn in the hand
      */
     template<typename Fn>
     static void withNodeAtMuzzle(uint8_t* projectile, Fn&& call);

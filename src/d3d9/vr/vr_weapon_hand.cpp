@@ -57,6 +57,12 @@ namespace dxvk {
     // TESObjectREFR::GetProjectileNode, __thiscall without arguments
     using GetProjectileNodeFn = uint8_t* (__fastcall*)(uint8_t* reference, void* unused);
 
+    // TESObjectWEAP::EjectShellCasing is __thiscall with the actor
+    using EjectCasingFn = void (__fastcall*)(uint8_t* weapon, void* unused, uint8_t* actor);
+
+    // PlayerCharacter::GetWeaponSightingNode, __thiscall without arguments
+    using WeaponSightingNodeFn = uint8_t* (__fastcall*)(uint8_t* player, void* unused);
+
     // PlayerCharacter::ApplyAutoAimActor is __thiscall with 7 stack arguments
     using ApplyAutoAimFn = void (__fastcall*)(uint8_t* player, void* unused,
       void* projectile, void* releaseNode, float* heading, float* pitch,
@@ -84,6 +90,8 @@ namespace dxvk {
 
     // lStewieAl's Tweaks puts its bullet trails on this call before us
     uintptr_t g_previousProjectileCreate = VrGame::ProjectileCreate;
+
+    uintptr_t g_previousEjectCasing = VrGame::EjectCasing;
 
     // The weapon node is a few levels below the skeleton's root, and the
     // muzzle a few levels below the weapon
@@ -714,6 +722,16 @@ namespace dxvk {
           VrGame::BeamUpdate, reinterpret_cast<const void*>(&VrWeaponHand::beamUpdateHook))))
       Logger::warn("VR: The beam projectile functions were not found, laser beams follow the head");
 
+    // If this one fails, casings come from in front of the head
+    if (found && !VrGameMemory::chainCalls(VrGame::EjectCasingCallSites, std::size(VrGame::EjectCasingCallSites),
+        VrGame::EjectCasing, reinterpret_cast<const void*>(&VrWeaponHand::ejectCasingHook), &g_previousEjectCasing))
+      Logger::warn("VR: The shell casing calls were not found, casings come from in front of the head");
+
+    // If this one fails, casings are drawn away from a weapon held with both hands
+    if (found && !VrGameMemory::redirectCall(VrGame::EffectSightCallSite,
+        VrGame::WeaponSightingNode, reinterpret_cast<const void*>(&VrWeaponHand::effectSightHook)))
+      Logger::warn("VR: The foreground effects' camera was not found, casings are drawn off a weapon that aims");
+
     // If this one fails, the hand's shots still bend towards where the head looks
     if (found && !VrGameMemory::redirectCall(VrGame::AutoAimCallSite,
         VrGame::ApplyAutoAim, reinterpret_cast<const void*>(&VrWeaponHand::autoAimHook)))
@@ -825,7 +843,12 @@ namespace dxvk {
           void*                 updateData) {
     updateObject(object, updateData);
 
-    if (g_weaponHand && g_weaponHand->m_main)
+    if (!g_weaponHand)
+      return;
+
+    g_weaponHand->m_cameraAtEye = false;
+
+    if (g_weaponHand->m_main)
       g_weaponHand->placeModel(object, updateData);
   }
 
@@ -960,9 +983,9 @@ namespace dxvk {
   }
 
 
-  bool VrWeaponHand::handMuzzle(
+  bool VrWeaponHand::handWeapon(
     const void*                 shooter,
-          VrVector3&            muzzle) {
+          VrVector3&            rootPosition) {
     uint8_t* object = player();
 
     if (!g_weaponHand || !g_weaponHand->m_hasAim || !object || shooter != object
@@ -974,9 +997,40 @@ namespace dxvk {
     if (!root)
       return false;
 
-    muzzle = parentFrame(root).toWorld(readVector(root, VrGame::NodeLocalTranslate))
-           + g_weaponHand->m_muzzleOffset;
+    rootPosition = parentFrame(root).toWorld(readVector(root, VrGame::NodeLocalTranslate));
     return true;
+  }
+
+
+  bool VrWeaponHand::handMuzzle(
+    const void*                 shooter,
+          VrVector3&            muzzle) {
+    VrVector3 rootPosition;
+
+    if (!handWeapon(shooter, rootPosition))
+      return false;
+
+    muzzle = rootPosition + g_weaponHand->m_muzzleOffset;
+    return true;
+  }
+
+
+  template<typename Fn>
+  void VrWeaponHand::withNodeAt(
+          uint8_t*              node,
+    const VrGameRotation&       rotation,
+    const VrVector3&            translation,
+          Fn&&                  call) {
+    VrGameRotation ownRotation    = readRotation(node, VrGame::ObjectWorldRotation);
+    VrVector3      ownTranslation = readVector(node, VrGame::ObjectWorldTranslation);
+
+    writeRotation(node, VrGame::ObjectWorldRotation, rotation);
+    writeVector(node, VrGame::ObjectWorldTranslation, translation);
+
+    call();
+
+    writeRotation(node, VrGame::ObjectWorldRotation, ownRotation);
+    writeVector(node, VrGame::ObjectWorldTranslation, ownTranslation);
   }
 
 
@@ -999,16 +1053,7 @@ namespace dxvk {
       return;
     }
 
-    VrGameRotation rotation    = readRotation(node, VrGame::ObjectWorldRotation);
-    VrVector3      translation = readVector(node, VrGame::ObjectWorldTranslation);
-
-    writeRotation(node, VrGame::ObjectWorldRotation, g_weaponHand->m_muzzleRotation);
-    writeVector(node, VrGame::ObjectWorldTranslation, muzzle);
-
-    call();
-
-    writeRotation(node, VrGame::ObjectWorldRotation, rotation);
-    writeVector(node, VrGame::ObjectWorldTranslation, translation);
+    withNodeAt(node, g_weaponHand->m_muzzleRotation, muzzle, call);
 
     if (g_weaponHand && !g_weaponHand->m_loggedFollow) {
       Logger::info("VR: Flames and beams stay on the muzzle drawn in the hand");
@@ -1058,6 +1103,47 @@ namespace dxvk {
     withNodeAtMuzzle(projectile, [projectile, dt] {
       reinterpret_cast<ProjectileUpdateFn>(VrGame::BeamUpdate)(projectile, nullptr, dt);
     });
+  }
+
+
+  void __fastcall VrWeaponHand::ejectCasingHook(
+          uint8_t*              weapon,
+          void*                 unused,
+          uint8_t*              actor) {
+    auto eject = [weapon, actor] {
+      reinterpret_cast<EjectCasingFn>(g_previousEjectCasing)(weapon, nullptr, actor);
+    };
+
+    // The casing flies on its own from where the node is now, which is
+    // where the game animates the weapon, in front of its camera
+    VrVector3 rootPosition;
+    uint8_t* node = handWeapon(actor, rootPosition) && g_weaponHand->m_hasCasing
+      ? findObject(field<uint8_t*>(actor, VrGame::PlayerFirstPersonRoot), VrGame::CasingNodeName)
+      : nullptr;
+
+    if (!node) {
+      eject();
+      return;
+    }
+
+    withNodeAt(node, g_weaponHand->m_casingRotation, rootPosition + g_weaponHand->m_casingOffset, eject);
+
+    if (!g_weaponHand->m_loggedCasing) {
+      Logger::info("VR: Shell casings leave the weapon drawn in the hand");
+      g_weaponHand->m_loggedCasing = true;
+    }
+  }
+
+
+  uint8_t* __fastcall VrWeaponHand::effectSightHook(
+          uint8_t*              player,
+          void*                 unused) {
+    // The game looks through the sight while it aims and moves the effects'
+    // camera there too. The eye stays where the head is.
+    if (g_weaponHand && g_weaponHand->m_cameraAtEye)
+      return nullptr;
+
+    return reinterpret_cast<WeaponSightingNodeFn>(VrGame::WeaponSightingNode)(player, nullptr);
   }
 
 
@@ -1440,8 +1526,10 @@ namespace dxvk {
     placePipBoy(pipBoy);
 
     // The game places its camera at its own eye
-    if (uint8_t* camera = field<uint8_t*>(main, VrGame::MainFirstPersonCamera))
+    if (uint8_t* camera = field<uint8_t*>(main, VrGame::MainFirstPersonCamera)) {
       writeVector(camera, VrGame::CameraWorldTranslation, m_eyePosition - shift);
+      m_cameraAtEye = true;
+    }
 
     m_hasMagazine  = false;
     m_hasThrown    = false;
@@ -1723,6 +1811,14 @@ namespace dxvk {
       ? vrComputeBarrelDirection(m_muzzleRotation)
       : hand.forward;
     m_hasAim         = true;
+
+    uint8_t* casing = findObject(weapon, VrGame::CasingNodeName);
+    m_hasCasing = casing != nullptr;
+
+    if (casing) {
+      m_casingOffset   = readVector(casing, VrGame::ObjectWorldTranslation) - drawnRoot;
+      m_casingRotation = readRotation(casing, VrGame::ObjectWorldRotation);
+    }
 
     placeScope(weapon, muzzle, form, hand, pointedByBothHands, supportInHand);
 
