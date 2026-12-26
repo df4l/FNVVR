@@ -57,10 +57,8 @@ namespace dxvk {
      *
      * Called before the update that is given the new reference. The view
      * keeps its heading and the head's height becomes the standing height.
-     *
-     * \param [in] turn What the reference turned, see vrReferenceTurn
      */
-    void recenter(float turn);
+    void recenter();
 
     /**
      * \brief Processes the input sampled for a frame

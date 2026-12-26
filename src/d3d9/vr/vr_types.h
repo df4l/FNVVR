@@ -222,10 +222,13 @@ namespace dxvk {
    * \brief Head and controller state sampled for one frame
    *
    * \c hasActions is false when the backend has no controller input, for
-   * example when no controller is connected.
+   * example when no controller is connected. \c recentered is true once
+   * after the player recentered the view with the headset's own gesture or
+   * the runtime's menu.
    */
   struct VrInputState {
     bool              isHeadTracked = false;
+    bool              recentered    = false;
     VrPose            headPose;
     std::array<VrControllerState, VrHandCount> controllers;
     bool              hasActions = false;

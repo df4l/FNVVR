@@ -324,6 +324,8 @@ namespace dxvk {
 
     std::array<VrEyeView, VrEyeCount> m_views;
     VrVector3                         m_headPosition;
+    bool                              m_recentered   = false;
+    XrTime                            m_recenterTime = 0;
     std::array<Swapchain, VrEyeCount> m_eyes;
 
     /// Panels are submitted and hidden from the renderer's submission

@@ -73,16 +73,15 @@ namespace dxvk {
     void applyPendingTurn();
 
     /**
-     * \brief Keeps the view's heading when the recenter reference turns
+     * \brief Keeps the view's heading when the reference turns to the head
      *
-     * The head's heading is measured from the reference: the body takes
-     * what the reference turned. While the head does not drive the look,
+     * The head's heading is measured from the reference: the body takes the
+     * last one before the change. While the head does not drive the look,
      * such as on furniture, nothing changes and the game's own heading ends
-     * up in front of the head.
-     *
-     * \param [in] angle What the reference turned, see vrReferenceTurn
+     * up in front of the head. Called before the update that is given the
+     * new reference.
      */
-    void turnReference(float angle);
+    void recenter();
 
     /**
      * \brief Number of times the stick turned the player so far

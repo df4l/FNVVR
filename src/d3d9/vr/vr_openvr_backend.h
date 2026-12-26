@@ -328,6 +328,9 @@ namespace dxvk {
     std::array<Pointer, VrHandCount>  m_pointers;
     std::vector<uint8_t>              m_pointerImage;
 
+    // SteamVR recentered the view since the last input was handed out
+    bool                              m_recentered   = false;
+
     // Each step of the first frame is logged once, so that a failure
     // inside the runtime can be located from the log
     bool                              m_loggedWait   = false;

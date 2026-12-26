@@ -768,6 +768,11 @@ namespace dxvk {
         m_state = VrSessionState::Stopping;
       }
 
+      if (event.eventType == vr::VREvent_SeatedZeroPoseReset || event.eventType == vr::VREvent_StandingZeroPoseReset) {
+        Logger::info("VR: The view was recentred from SteamVR");
+        m_recentered = true;
+      }
+
       if (event.eventType == vr::VREvent_IpdChanged)
         Logger::info(str::format("VR: The IPD changed to ", event.data.ipd.ipdMeters * 1000.0f, " mm"));
     }
@@ -955,6 +960,7 @@ namespace dxvk {
 
   VrInputState VrOpenVrBackend::pollInput(int64_t displayTime) {
     VrInputState input = m_poses;
+    input.recentered = std::exchange(m_recentered, false);
 
     if (m_inputReady)
       readActions(input);

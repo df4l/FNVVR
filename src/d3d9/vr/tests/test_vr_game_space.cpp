@@ -173,30 +173,6 @@ TEST_CASE(recenter_reference_keeps_the_head_pitch) {
 }
 
 
-TEST_CASE(recentering_again_keeps_the_heading_of_the_view) {
-  VrPose first;
-  first.orientation = vrQuaternionFromAxisAngle({ 0.0f, 1.0f, 0.0f }, 0.5f);
-  first.position    = { 0.1f, 1.2f, 0.4f };
-
-  // The player stood up, walked and turned right, looking down
-  VrPose head;
-  head.orientation = vrQuaternionFromAxisAngle({ 0.0f, 1.0f, 0.0f }, -0.7f)
-                   * vrQuaternionFromAxisAngle({ 1.0f, 0.0f, 0.0f }, -0.4f);
-  head.position    = { 1.0f, 1.7f, -0.3f };
-
-  VrPose before = vrMakeRecenterReference(first);
-  VrPose after  = vrMakeRecenterReference(head);
-
-  float turn = vrReferenceTurn(before, after);
-  CHECK_NEAR(turn, 1.2f, 1e-4);
-
-  float yawBefore = vrComputeHeadAngles(vrComputeEyeInReference(before, head)).yaw;
-  float yawAfter  = vrComputeHeadAngles(vrComputeEyeInReference(after, head)).yaw;
-  CHECK_NEAR(yawAfter + turn, yawBefore, 1e-4);
-  CHECK_NEAR(vrLength(vrComputeEyeInReference(after, head).position), 0.0f, 1e-5);
-}
-
-
 TEST_CASE(frustum_uses_tangents_of_the_field_of_view) {
   VrFov fov;
   fov.angleLeft  = -Pi * 0.25f;

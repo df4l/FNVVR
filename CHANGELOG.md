@@ -4,7 +4,7 @@
 
 ### Comfort (reported by AirBlack, pull request #36)
 
-- **Recenter the view** (Settings > VR, first line): puts your eyes back at your character's, at the height, place and heading your head has now. The height was only taken once, when the world first appeared, so starting the game seated and standing up later (or the reverse) left you too tall or too short until a restart. With Sneak set to Real crouch, your current height also becomes the standing height. You keep looking the same way.
+- **Recenter the view** with your headset's own gesture (hold the Meta button on a Quest, or recenter from SteamVR's menu), or from Settings > VR, first line: puts your eyes back at your character's, at the height, place and heading your head has now. The height was only taken once, when the world first appeared, so starting the game seated and standing up later (or the reverse) left you too tall or too short until a restart. With Sneak set to Real crouch, your current height also becomes the standing height. You keep looking the same way.
 
 ### Fixes (reported by AirBlack, pull request #36)
 
