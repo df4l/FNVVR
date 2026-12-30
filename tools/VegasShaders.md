@@ -35,3 +35,9 @@ Use the paired FNVVR and VegasShaders binaries. The companion receives the eye a
 The launcher-sized AO pass is under AmbientLight. Leave the separate AmbientOcclusion switch off. The effect uses spatial filtering and depth-aware upsampling. This profile reduces terrain parallax and relief shadow distances while retaining near-field materials.
 
 Check the Vegas Shaders log for "FNVVR: stereo sun atlas reused" in direct sunlight. The VR log includes GPU timings. For a 72 Hz headset, the frame budget is 13.89 ms. Compare with the same save and headset resolution, especially at screen edges, doorways, in the scope and while turning.
+
+## GPU memory
+
+With the matching AmbientLight shader, spatial AO feeds the filtered visibility directly to the depth-aware upsample. Look for "FNVVR: spatial AO, no history pass" in the plugin log. Temporal mode, diagnostic views, RT or an older shader cache can trigger the original history path. The four history targets use 32 bytes per AO pixel in total, so a 1024-square buffer avoids 32 MiB before allocator overhead.
+
+Lamp shadow cubes are allocated when a light first needs its slot. A 1024-square R32F cube uses 24 MiB for six faces. Savings vary with the lights encountered during play. The resolution and number of shadow-casting lights are unchanged.
