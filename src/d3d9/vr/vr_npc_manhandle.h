@@ -20,9 +20,7 @@ namespace dxvk {
   /// Seconds before another shove
   constexpr float VrNpcShoveCooldown = 2.0f;
 
-  /// What a yank, a shove and being knocked down add to an actor's anger,
-  /// as seconds of being held
-  constexpr float VrNpcKnockDownAnger = 10.0f;
+  /// Only a separate open-hand shove adds anger.
   constexpr float VrNpcShoveAnger     = 2.5f;
 
   /**
@@ -186,12 +184,10 @@ namespace dxvk {
   };
 
   /**
-   * \brief An actor's growing anger at being handled by the player
+   * \brief Complaints during a hold and anger from separate shoves
    *
-   * Time held counts up, and things done to it add to the count. It complains
-   * above half a second, and takes it for an assault above nine; the count
-   * goes down again after ten seconds of being left alone. The numbers are
-   * those of the Skyrim VR mod PLANCK.
+   * Holding can prompt speech after half a second. Only repeated shoves
+   * count toward assault, and their effect fades after ten seconds.
    */
   class VrNpcAnger {
 
@@ -204,13 +200,14 @@ namespace dxvk {
      */
     VrNpcAngerAction update(bool held, bool fighting, float dt);
 
-    /// Something was done to the actor, seconds of being held it is worth
+    /// Add anger from an open-hand shove.
     void add(float anger);
 
     float anger() const { return m_anger; }
 
   private:
 
+    float m_heldTime  = 0.0f;
     float m_anger     = 0.0f;
     float m_added     = 0.0f;
     float m_leftAlone = 0.0f;

@@ -18,10 +18,7 @@ namespace dxvk {
    * under the conditions of a comment on one actor. The game's timers that
    * space out remarks are shared by all actors and do not apply
    * (findings/grab.md §19.12); each actor has its own cooldown instead
-   * (findings/grab.md §19.15). A foolhardy, aggressive actor with no recorded
-   * line for either topic goes into combat with the player instead, as with
-   * the script command StartCombat, unless one of its factions idolizes the
-   * player (vrNpcGrabResponse, findings/grab.md §19.8).
+   * (findings/grab.md §19.15). A grab never starts combat.
    *
    * Only used on the game's main thread.
    */
@@ -103,7 +100,7 @@ namespace dxvk {
     void nag(uint8_t* actor);
 
     /**
-     * \brief An actor takes its handling for an assault
+     * \brief An actor takes repeated open-hand shoves for an assault
      *
      * As the script command SendAssaultAlarm on the actor: a crime others may
      * react to, and combat with the player.
@@ -136,15 +133,11 @@ namespace dxvk {
 
     bool hasVoicedLine(uint8_t* actor, uint32_t topicIndex);
 
-    bool hasAnyVoicedLine(uint8_t* actor);
-
     bool isVoiced(uint8_t* actor, void* topic, uint8_t* info);
 
     bool factionIdolizesPlayer(uint8_t* actor) const;
 
     void complain(uint8_t* actor);
-
-    void attack(uint8_t* actor);
 
   };
 
