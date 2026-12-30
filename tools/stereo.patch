@@ -483,6 +483,22 @@ index 14d0647..ccf497d 100644
 +{
 +    return DepthBlurKeepAt(px, readDepthLod(px.UVCoord), buf, offset_mask, blur_radius, depth_drop, end_fade);
 +}
+diff --git a/src/hlsl/NewVegas/Effects/Includes/Depth.hlsl b/src/hlsl/NewVegas/Effects/Includes/Depth.hlsl
+index 74ff36f..186d466 100644
+--- a/src/hlsl/NewVegas/Effects/Includes/Depth.hlsl
++++ b/src/hlsl/NewVegas/Effects/Includes/Depth.hlsl
+@@ -44 +44 @@ float readDepthLod(float2 texel_uv)
+-float3 reconstructPosition(float2 uv_in)
++float3 reconstructPositionFromSample(float2 uv_in, float linearSample)
+@@ -49 +49 @@ float3 reconstructPosition(float2 uv_in)
+-    float z = projectedDepthFromLinear(tex2D(TESR_DepthBuffer, uv_in).x);
++    float z = projectedDepthFromLinear(linearSample);
+@@ -58,0 +59,5 @@ float3 reconstructPosition(float2 uv_in)
++float3 reconstructPosition(float2 uv_in)
++{
++    return reconstructPositionFromSample(uv_in, tex2D(TESR_DepthBuffer, uv_in).x);
++}
++
 diff --git a/src/hlsl/NewVegas/Effects/PointShadows.fx.hlsl b/src/hlsl/NewVegas/Effects/PointShadows.fx.hlsl
 index f0d05c9..202a978 100644
 --- a/src/hlsl/NewVegas/Effects/PointShadows.fx.hlsl
@@ -493,33 +509,58 @@ index f0d05c9..202a978 100644
 +    [loop] for (int i = 0; i < 12 && !batch; i++){
 +        [branch] if (Shadow >= 1.0f) break;
 diff --git a/src/hlsl/NewVegas/Effects/SunShadows.fx.hlsl b/src/hlsl/NewVegas/Effects/SunShadows.fx.hlsl
-index 247ec84..ae6c207 100644
+index 247ec84..8317613 100644
 --- a/src/hlsl/NewVegas/Effects/SunShadows.fx.hlsl
 +++ b/src/hlsl/NewVegas/Effects/SunShadows.fx.hlsl
-@@ -394,0 +395,4 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
+@@ -383 +383,2 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
+-	float3 sp = reconstructPosition(uv);
++	float centerSample = tex2D(TESR_DepthBuffer, uv).x;
++    float3 sp = reconstructPositionFromSample(uv, centerSample);
+@@ -388,6 +389,2 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
+-	float bias = max(0.01f, sp.z * 0.002f);
+-	float3 rnd3 = noiseAt(uv);
+-	float rndV = lerp(min(0.8f, sp.z / SSS_MAXDEPTH), 1.0f, rnd3.r);
+-	float dpt = getHomogenousDepth(uv) / farZ;
+-	float3 stepV = pows(dpt, 0.6) * (SSS_DIST / SSS_STEPNUM) * TESR_ViewSpaceLightDir.xyz * rndV;
+-	float thickness = pows(dpt, 0.6) * SSS_THICKNESS;
++    // Keep the mipmapped noise lookup outside divergent flow.
++    float3 rnd3 = noiseAt(uv);
+@@ -394,0 +392,4 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
 +    const float nearWeight = ContactNearFade(pixelZ);
 +    // Keep the original auxiliary channels when only the near fade cancels the ray.
 +    const bool receiver = !far && !(facing <= 0.0f);
 +    result.ba = receiver ? col.ba : result.ba;
-@@ -396 +400 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
+@@ -396 +397,5 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
 -	[branch] if (!far && !(facing <= 0.0f)) {
 +	[branch] if (receiver && nearWeight > 0.0f) {
-@@ -415 +419 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
++        float bias = max(0.01f, sp.z * 0.002f);
++        float rndV = lerp(min(0.8f, sp.z / SSS_MAXDEPTH), 1.0f, rnd3.r);
++        float dpt = length(toWorld(uv) * (centerSample * farZ)) / farZ;
++        float3 stepV = pows(dpt, 0.6) * (SSS_DIST / SSS_STEPNUM) * TESR_ViewSpaceLightDir.xyz * rndV;
+@@ -415 +420 @@ float4 ScreenSpaceShadowFast(VSOUT IN) : COLOR0
 -		occl = pows(occl / wTot, 0.3) * facing * ContactNearFade(pixelZ);	// (NearFade)
 +		occl = pows(occl / wTot, 0.3) * facing * nearWeight;	// (NearFade)
-@@ -470 +474,2 @@ float4 FinalContactBlur(VSOUT IN) : COLOR0
+@@ -470 +475,2 @@ float4 FinalContactBlur(VSOUT IN) : COLOR0
 -	float4 shadow = DepthBlurKeep(IN, TESR_PointShadowBuffer, OffsetMaskV,
 +	float centerDepth = readDepthLod(IN.UVCoord);
 +    float4 shadow = DepthBlurKeepAt(IN, centerDepth, TESR_PointShadowBuffer, OffsetMaskV,
-@@ -474 +479 @@ float4 FinalContactBlur(VSOUT IN) : COLOR0
+@@ -474 +480 @@ float4 FinalContactBlur(VSOUT IN) : COLOR0
 -	if (readDepthLod(IN.UVCoord) > SSS_MAXDEPTH) return shadow;
 +	if (centerDepth > SSS_MAXDEPTH) return shadow;
-@@ -500 +505,3 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
--	float3 endPos = sp + light * rayLength;
+@@ -490 +496,2 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
+-	float3 sp = reconstructPosition(uv);
++	float centerSample = tex2D(TESR_DepthBuffer, uv).x;
++    float3 sp = reconstructPositionFromSample(uv, centerSample);
+@@ -495,0 +503,2 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
 +	const float nearWeight = ContactNearFade(pixelZ);
 +    [branch] if (nearWeight <= 0.0f) return float4(1.0f, col.g, 0, 1);
+@@ -498 +507 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
+-	float rayLength = pows(getHomogenousDepth(uv) / farZ, 0.6) * SSS_DIST * 2.0f;
++	float rayLength = pows(length(toWorld(uv) * (centerSample * farZ)) / farZ, 0.6) * SSS_DIST * 2.0f;
+@@ -500 +509 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
+-	float3 endPos = sp + light * rayLength;
 +    float3 endPos = sp + light * rayLength;
-@@ -515 +522 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
+@@ -515 +524 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
 -	occl = pows(occl / wTot, 0.3) * facing * ContactNearFade(pixelZ);	// (NearFade)
 +	occl = pows(occl / wTot, 0.3) * facing * nearWeight;	// (NearFade)
 diff --git a/src/hlsl/NewVegas/Shaders/Includes/Object.hlsl b/src/hlsl/NewVegas/Shaders/Includes/Object.hlsl
