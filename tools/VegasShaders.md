@@ -6,9 +6,19 @@ Report problems to the FNVVR fork. Do not sell the binaries.
 1. Install xNVSE, LOD Flicker Fix and Vanilla Plus Terrain. The plugin exits the game if either required DLL is missing.
 2. Disable other installations of New Vegas Reloaded, Vegas Shaders and VSDxvk. Back up dxvk.conf and Data/NVSE/Plugins/VegasShaders.toml before merging files.
 3. Extract the combined archive beside FalloutNV.exe, keeping Data intact. Use FNVVR's d3d9.dll. Launch via xNVSE.
-4. Check VegasShaders-Logs and d3d9.log. Test sun shadows, indoor lights, contact shading and terrain in both eyes. Press O for the shader settings.
+4. Check VegasShaders-Logs and d3d9.log. Test sun shadows, indoor lights, contact shading and terrain in both eyes.
 
-Launcher actor settings are preserved. The separate shader profile controls world shadows, AO and materials.
+## Launcher controls
+
+Set Shadows in FalloutNVLauncher and save before starting the game via xNVSE. Restart the game after changing the launcher settings. The plugin reads Display in Fallout.ini and then FalloutPrefs.ini at startup. No in-game menu is required.
+
+- bDrawShadows switches world shadows and ambient occlusion together. The original actor limits stay with the game.
+- iShadowMapResolution sets the edge in pixels of each sun cascade, lamp cube face, character map and per-eye AO buffer. A 1024 setting gives four 1024-square cascades packed into a 2048-square atlas. The headset resolution is independent.
+- iShadowFilter selects regular PCF at zero and smooth PCF above zero.
+- Missing keys or resolutions outside 128 through 2048 keep the corresponding defaults. AO follows shadow resolution because the launcher has no separate AO setting.
+
+Look for "FNVVR launcher" and "AmbientLight: prep" in the Vegas Shaders log to check the selected and allocated sizes.
+
 The deferred renderer disables game MSAA for the session. TAA and upscalers are off to avoid sharing history across eyes.
 PBR uses the material table and supports installed _rmaos maps. No replacement texture pack is included.
 To disable the companion, disable Data/NVSE/Plugins/VegasShaders.dll.
@@ -22,6 +32,6 @@ The matching source artifact includes the modified tree and submodules. Build in
 
 Use the paired FNVVR and VegasShaders binaries. The companion receives the eye and frame number from the VR shadow pass. Both eyes use the same outdoor sun atlas when the views match. An atlas change, camera cut, extra view or sun transition falls back to the normal pass. Lamp and character maps remain independent. Keep vrShareShadows off so FNVVR does not skip the companion's right-eye setup.
 
-The half-resolution AO pass is under AmbientLight. Leave the separate AmbientOcclusion switch off. The effect uses spatial filtering and depth-aware upsampling. This profile reduces terrain parallax and relief shadow distances while retaining near-field materials.
+The launcher-sized AO pass is under AmbientLight. Leave the separate AmbientOcclusion switch off. The effect uses spatial filtering and depth-aware upsampling. This profile reduces terrain parallax and relief shadow distances while retaining near-field materials.
 
 Check the Vegas Shaders log for "FNVVR: stereo sun atlas reused" in direct sunlight. The VR log includes GPU timings. For a 72 Hz headset, the frame budget is 13.89 ms. Compare with the same save and headset resolution, especially at screen edges, doorways, in the scope and while turning.

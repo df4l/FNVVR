@@ -7,6 +7,92 @@ index dbbca7f..eaecde1 100644
 \ No newline at end of file
 +NVSEPlugin_Load
 +FnvvrSunPassV1
+diff --git a/src/core/FnvvrLauncher.h b/src/core/FnvvrLauncher.h
+new file mode 100644
+index 0000000..0cfe2f6
+--- /dev/null
++++ b/src/core/FnvvrLauncher.h
+@@ -0,0 +1,42 @@
++#pragma once
++#include <shlobj.h>
++#include <string>
++
++// Read the launcher's Display section once, before allocating render targets.
++// Keep the game's INI and the user's Vegas Shaders configuration untouched.
++namespace FnvvrLauncher {
++    struct Settings {
++        int size = 0;
++        int filter = -1;
++        int draw = -1;
++    };
++
++    inline const Settings& Get() {
++        static const Settings settings = [] {
++            Settings result;
++            wchar_t docs[MAX_PATH] = {};
++            if (FAILED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs)))
++                return result;
++            const std::wstring dir = std::wstring(docs) + L"\\My Games\\FalloutNV\\";
++            for (const auto file : {L"Fallout.ini", L"FalloutPrefs.ini"}) {
++                const auto path = dir + file;
++                auto read = [&](const wchar_t* key) {
++                    return static_cast<int>(GetPrivateProfileIntW(L"Display", key, -1, path.c_str()));
++                };
++                const int size = read(L"iShadowMapResolution");
++                const int filter = read(L"iShadowFilter");
++                const int draw = read(L"bDrawShadows");
++                if (size >= 128 && size <= 2048) result.size = size;
++                if (filter >= 0 && filter <= 3) result.filter = filter;
++                if (draw == 0 || draw == 1) result.draw = draw;
++            }
++            return result;
++        }();
++        return settings;
++    }
++
++    inline int Size(int fallback) {
++        const auto& prefs = Get();
++        return prefs.size && prefs.draw != 0 ? prefs.size : fallback;
++    }
++}
+diff --git a/src/core/SettingManager.cpp b/src/core/SettingManager.cpp
+index b07c286..ec8eceb 100644
+--- a/src/core/SettingManager.cpp
++++ b/src/core/SettingManager.cpp
+@@ -0,0 +1 @@
++#include "FnvvrLauncher.h"
+@@ -1850,0 +1852,15 @@ int SettingManager::GetSettingI(const char* section, const char* key) {
++    if (key && section && key[0] == 'E' && !strcmp(key, "Enabled")) {
++        if (!strcmp(section, "Shaders.AmbientOcclusion.Status")) return 0;
++        if (!strcmp(section, "Shaders.ShadowsExteriors.Main") ||
++            !strcmp(section, "Shaders.ShadowsExteriors.Status") ||
++            !strcmp(section, "Shaders.ShadowsExteriors.TerrainShadows") ||
++            !strcmp(section, "Shaders.ShadowsExteriors.ScreenSpace") ||
++            !strcmp(section, "Shaders.ShadowsExteriors.SSShadows") ||
++            !strcmp(section, "Shaders.ShadowsInteriors.Main") ||
++            !strcmp(section, "Shaders.ShadowsInteriors.Status") ||
++            !strcmp(section, "Shaders.SunFar.Status") ||
++            !strcmp(section, "Shaders.AmbientLight.Status")) {
++            const int draw = FnvvrLauncher::Get().draw;
++            if (draw >= 0) return draw;
++        }
++    }
+@@ -2423,0 +2440,6 @@ bool SettingManager::GetMenuShaderEnabled(const char* name) {
++    if (!strcmp(name, "AmbientOcclusion")) return false; // AmbientLight owns AO in VR
++    if (!strcmp(name, "AmbientLight") || !strcmp(name, "ShadowsExteriors") ||
++        !strcmp(name, "ShadowsInteriors") || !strcmp(name, "SunFar")) {
++        const int draw = FnvvrLauncher::Get().draw;
++        if (draw >= 0) return draw != 0;
++    }
+diff --git a/src/core/ShadowCharacterAndRefl.cpp b/src/core/ShadowCharacterAndRefl.cpp
+index bf649c3..f875b08 100644
+--- a/src/core/ShadowCharacterAndRefl.cpp
++++ b/src/core/ShadowCharacterAndRefl.cpp
+@@ -0,0 +1 @@
++#include "FnvvrLauncher.h"
+@@ -133 +134 @@ void ShadowManager::RenderNpcCharacterMaps(const D3DXVECTOR3& SunDir) {
+-	if (!Shadows->EnsureCharacterNpcMaps(wanted, (UINT)((resolution + 128) / 256 * 256))) return;
++	if (!Shadows->EnsureCharacterNpcMaps(wanted, (UINT)FnvvrLauncher::Size((resolution + 128) / 256 * 256))) return;
 diff --git a/src/core/ShadowManager.cpp b/src/core/ShadowManager.cpp
 index d013053..559eafb 100644
 --- a/src/core/ShadowManager.cpp
@@ -82,14 +168,50 @@ index d013053..559eafb 100644
 @@ -3195 +3245 @@ void ShadowManager::RenderShadowMaps() {
 -			if (fx->Settings.ShadowMaps.Mipmaps)
 +			if (updatedCascades && fx->Settings.ShadowMaps.Mipmaps)
+diff --git a/src/effects/AmbientLight/AmbientLight.cpp b/src/effects/AmbientLight/AmbientLight.cpp
+index 31fe58e..f7a57ad 100644
+--- a/src/effects/AmbientLight/AmbientLight.cpp
++++ b/src/effects/AmbientLight/AmbientLight.cpp
+@@ -0,0 +1 @@
++#include "../../core/FnvvrLauncher.h"
+@@ -189,3 +190,3 @@ void AmbientLightEffect::EnsureBuffers() {
+-	const int width = lowScale ? (int)TheRenderManager->width : MaxQuality::Reduced(TheRenderManager->width, aoDiv);
+-	const int height = lowScale ? (int)TheRenderManager->height : MaxQuality::Reduced(TheRenderManager->height, aoDiv);
+-	if (lowScale) Logger::Log("UNOFFICIAL AmbientLight: LowScaleFullRes: buffers made at %d x %d (RenderScale 0.5 or less with LowResEffects: one texel a rendered pixel); "
++	const int width = FnvvrLauncher::Size(lowScale ? (int)TheRenderManager->width : MaxQuality::Reduced(TheRenderManager->width, aoDiv));
++	const int height = FnvvrLauncher::Size(lowScale ? (int)TheRenderManager->height : MaxQuality::Reduced(TheRenderManager->height, aoDiv));
++	if (lowScale && !FnvvrLauncher::Size(0)) Logger::Log("UNOFFICIAL AmbientLight: LowScaleFullRes: buffers made at %d x %d (RenderScale 0.5 or less with LowResEffects: one texel a rendered pixel); "
 diff --git a/src/effects/ShadowsExteriors/ShadowsExterior.cpp b/src/effects/ShadowsExteriors/ShadowsExterior.cpp
-index 0dfc14c..e7aa44e 100644
+index 0dfc14c..7ca2e6d 100644
 --- a/src/effects/ShadowsExteriors/ShadowsExterior.cpp
 +++ b/src/effects/ShadowsExteriors/ShadowsExterior.cpp
-@@ -1980 +1980 @@ void Vector4Round(D3DXVECTOR4* out, D3DXVECTOR4* in) {
+@@ -0,0 +1 @@
++#include "../../core/FnvvrLauncher.h"
+@@ -358 +359,6 @@ bool ShadowsExteriorEffect::UpdateSettingsFromQuality(int quality) {
+-	maps.Mode = 3;
++	maps.CascadeResolution = FnvvrLauncher::Size(maps.CascadeResolution);
++    if (FnvvrLauncher::Get().filter >= 0) {
++        maps.SmoothFilter = FnvvrLauncher::Get().filter > 0;
++        Constants.ShadowBlur.z = maps.SmoothFilter ? 1.0f : 0.0f;
++    }
++    maps.Mode = 3;
+@@ -469 +475 @@ void ShadowsExteriorEffect::UpdateSettings() {
+-		maps.CharacterMapResolution = (resolution + 128) / 256 * 256;	// a multiple of 256
++		maps.CharacterMapResolution = FnvvrLauncher::Size((resolution + 128) / 256 * 256);
+@@ -572 +578 @@ void ShadowsExteriorEffect::UpdateSettings() {
+-	interiors.ShadowCubeMapSize = std::clamp(ShadowSettingI(interiorSection, "ShadowCubeMapSize"), 64, 2048);
++	interiors.ShadowCubeMapSize = FnvvrLauncher::Size(std::clamp(ShadowSettingI(interiorSection, "ShadowCubeMapSize"), 64, 2048));
+@@ -939,0 +946,3 @@ void ShadowsExteriorEffect::RegisterTextures() {
++    const auto& launcher = FnvvrLauncher::Get();
++    Logger::Log("FNVVR launcher: draw=%d resolution=%d filter=%d cascade=%lu lamp=%lu",
++        launcher.draw, launcher.size, launcher.filter, cascadeSize, cubeSize);
+@@ -990 +999 @@ void ShadowsExteriorEffect::RegisterTextures() {
+-		if (NearCubeSize <= cubeSize) NearCubeSize = 0;
++		if (FnvvrLauncher::Size(0) || NearCubeSize <= cubeSize) NearCubeSize = 0;
+@@ -1980 +1989 @@ void Vector4Round(D3DXVECTOR4* out, D3DXVECTOR4* in) {
 -D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale, float MapSize) {
 +D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale, float MapSize, bool stereo) {
-@@ -2010,0 +2011,20 @@ D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMa
+@@ -2010,0 +2020,20 @@ D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMa
 +    // Cover both horizontally mirrored eye frusta. Expand before computing
 +    // caster planes and the selection sphere, including up to 8 units of IPD.
 +    if (stereo) {
@@ -110,7 +232,7 @@ index 0dfc14c..e7aa44e 100644
 +        }
 +    }
 +
-@@ -2056 +2076 @@ D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMa
+@@ -2056 +2085 @@ D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMa
 -	radius *= fovFactor;
 +	radius *= stereo ? (std::max)(1.0f, fovFactor) : fovFactor;
 diff --git a/src/effects/ShadowsExteriors/ShadowsExterior.h b/src/effects/ShadowsExteriors/ShadowsExterior.h
