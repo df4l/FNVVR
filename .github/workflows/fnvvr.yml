@@ -150,7 +150,7 @@ jobs:
           cp companion-src/COPYING.txt dist/LICENSE-VegasShaders.txt
           (cd dist && zip -qr ../FNVVR-OpenVR-Win32.zip .)
           (cd companion-src && zip -qr ../VegasShaders-FNVVR-source.zip .)
-          gh release create fnvvr-vr-1.0.0 --target "$GITHUB_SHA" \
-            --title "FNVVR OpenVR 1.0.0 — VegasShaders и броски NPC" \
+          gh release create fnvvr-vr-1.0.1 --target "$GITHUB_SHA" \
+            --title "FNVVR OpenVR 1.0.1 — исправление запуска VegasShaders" \
             --notes-file RELEASE_NOTES_RU.md \
             FNVVR-OpenVR-Win32.zip VegasShaders-FNVVR-source.zip
