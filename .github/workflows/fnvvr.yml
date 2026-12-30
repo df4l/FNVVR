@@ -120,3 +120,37 @@ jobs:
           name: FNVVR-Win32-Release
           path: dist/
           if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[publish fnvvr]')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: FNVVR-Win32-Release
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: VegasShaders-FNVVR-source
+          path: companion-src
+      - name: Publish verified OpenVR package and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp RELEASE_NOTES_RU.md dist/
+          cp LICENSE dist/LICENSE-FNVVR.txt
+          cp companion-src/COPYING.txt dist/LICENSE-VegasShaders.txt
+          (cd dist && zip -qr ../FNVVR-OpenVR-Win32.zip .)
+          (cd companion-src && zip -qr ../VegasShaders-FNVVR-source.zip .)
+          gh release create fnvvr-vr-1.0.0 --target "$GITHUB_SHA" \
+            --title "FNVVR OpenVR 1.0.0 — VegasShaders и броски NPC" \
+            --notes-file RELEASE_NOTES_RU.md \
+            FNVVR-OpenVR-Win32.zip VegasShaders-FNVVR-source.zip
