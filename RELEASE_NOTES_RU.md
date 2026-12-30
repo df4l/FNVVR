@@ -1,13 +1,10 @@
-## Исправление запуска в 1.0.1
+## OpenXR и Virtual Desktop
 
-В версии 1.0.0 VegasShaders мог закрывать игру с сообщением «DXVK Runtime Required». Теперь плагин распознаёт библиотеку FNVVR и использует шейдеры Direct3D 9 через VR-версию DXVK. Отдельный VSDxvk не требуется.
+По умолчанию выбран OpenXR. В комплект входит 32-битный загрузчик Khronos. В режиме OpenXR DXVK не инициализирует OpenVR. Старый режим SteamVR доступен по выбору.
 
-**Обновление с 1.0.0** — закройте игру и замените оба файла из одного архива **FNVVR-OpenVR-Win32.zip**.
+**Обновление с 1.0.0 или 1.0.1** — закройте игру и сохраните копию настроек. Установите из одного архива `d3d9.dll`, `Data` и папку `fnvvr` целиком, включая `fnvvr/openxr_loader.dll`. В старом `dxvk.conf` замените строку `d3d9.vrBackend = openvr` на `d3d9.vrBackend = openxr`. Переменная среды `DXVK_VR_BACKEND` имеет приоритет над конфигом.
 
-- `d3d9.dll` рядом с `FalloutNV.exe`
-- `Data/NVSE/Plugins/VegasShaders.dll`
-
-Сохраните `dxvk.conf` и свои настройки. Не удаляйте корневую `d3d9.dll` по подсказке старого окна ошибки. Запустите игру через xNVSE. При распознавании библиотеки в журнале VegasShaders появится строка `FNVVR: D3D9 shader passes`.
+Для игры через Virtual Desktop выберите VDXR в качестве среды OpenXR, подключите шлем и запустите игру через xNVSE. Фактическая среда указана в строке `VR: OpenXR runtime:` файла `d3d9.log`.
 
 ## Изменения из 1.0.0
 
@@ -22,7 +19,7 @@
 
 ## Установка
 
-1. Скачайте **FNVVR-OpenVR-Win32.zip**. Установите xNVSE, LOD Flicker Fix и Vanilla Plus Terrain.
+1. Скачайте **FNVVR-OpenXR-Win32.zip**. Установите xNVSE, LOD Flicker Fix и Vanilla Plus Terrain.
 2. Сохраните копии `dxvk.conf` и `Data/NVSE/Plugins/VegasShaders.toml`. Отключите отдельные установки New Vegas Reloaded, Vegas Shaders и VSDxvk.
 3. Распакуйте архив рядом с `FalloutNV.exe`, сохранив структуру папки `Data`. Используйте `d3d9.dll` из архива. Запускайте игру через xNVSE.
 

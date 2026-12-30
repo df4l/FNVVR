@@ -48,6 +48,24 @@ jobs:
           msbuild TESReloaded.sln /m:2 /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /verbosity:minimal
       - name: Stage shader files and verify VR profile
         run: python tools/vegas_shaders.py stage vs companion
+      - uses: actions/checkout@v4
+        with:
+          repository: KhronosGroup/OpenXR-SDK
+          ref: 57af7fc61f9f2d492580cb28aab6d0ea59d8d417
+          path: xr-sdk
+          persist-credentials: false
+      - name: Stage Khronos OpenXR loader for the 32-bit game
+        shell: pwsh
+        run: |
+          cmake -S xr-sdk -B xr-build -A Win32 -DDYNAMIC_LOADER=ON -DBUILD_TESTS=OFF -DBUILD_API_LAYERS=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build xr-build --config Release --target openxr_loader
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $loader = Get-ChildItem xr-build -Recurse -Filter openxr_loader.dll | Select-Object -First 1
+          if (!$loader) { throw "Missing OpenXR loader" }
+          New-Item -ItemType Directory -Force companion/fnvvr
+          Copy-Item $loader.FullName companion/fnvvr/openxr_loader.dll
+          Copy-Item include/openxr/LICENSE companion/fnvvr/LICENSE-OpenXR.txt
       - uses: actions/upload-artifact@v4
         with:
           name: VegasShaders-Data
@@ -72,12 +90,12 @@ jobs:
         run: |
           meson setup --cross-file build-win32.txt --buildtype release build.32
           ninja -C build.32 -j 3
-      - name: Package OpenVR
+      - name: Package OpenXR with optional OpenVR
         run: |
           mkdir -p dist/fnvvr
           cp build.32/src/d3d9/d3d9.dll dxvk.conf dist/
           cp src/d3d9/vr/openvr/*.json src/d3d9/vr/texts/*.txt dist/fnvvr/
-          printf '\nd3d9.vrBackend = openvr\nd3d9.hideNvidiaGpu = False\n' >> dist/dxvk.conf
+          printf '\nd3d9.vrBackend = openxr\nd3d9.hideNvidiaGpu = False\n' >> dist/dxvk.conf
           base=https://raw.githubusercontent.com/ValveSoftware/openvr/v2.5.1
           curl -fsSL --retry 3 "$base/bin/win32/openvr_api.dll" -o dist/openvr_api.dll
           curl -fsSL --retry 3 "$base/LICENSE" -o dist/fnvvr/LICENSE-OpenVR.txt
@@ -113,6 +131,10 @@ jobs:
           test -s Data/NVSE/Plugins/VegasShaders.materials.txt
           test -s Data/NVSE/Plugins/VegasShaders.toml
           test -s Data/Shaders/VegasShaders/Shaders/DeferredSun.hlsl
+          file fnvvr/openxr_loader.dll | grep 'PE32 .*Intel 80386'
+          objdump -p fnvvr/openxr_loader.dll > "$RUNNER_TEMP/xr-exports.txt"
+          grep -w xrGetInstanceProcAddr "$RUNNER_TEMP/xr-exports.txt"
+          grep -Fx 'd3d9.vrBackend = openxr' dxvk.conf
           test -s d3d9.dll
           test "$(find . -iname d3d9.dll | wc -l)" = 1
       - uses: actions/upload-artifact@v4
@@ -140,7 +162,7 @@ jobs:
         with:
           name: VegasShaders-FNVVR-source
           path: companion-src
-      - name: Publish verified OpenVR package and source
+      - name: Publish verified OpenXR package and source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -148,9 +170,9 @@ jobs:
           cp RELEASE_NOTES_RU.md dist/
           cp LICENSE dist/LICENSE-FNVVR.txt
           cp companion-src/COPYING.txt dist/LICENSE-VegasShaders.txt
-          (cd dist && zip -qr ../FNVVR-OpenVR-Win32.zip .)
+          (cd dist && zip -qr ../FNVVR-OpenXR-Win32.zip .)
           (cd companion-src && zip -qr ../VegasShaders-FNVVR-source.zip .)
-          gh release create fnvvr-vr-1.0.1 --target "$GITHUB_SHA" \
-            --title "FNVVR OpenVR 1.0.1 — исправление запуска VegasShaders" \
+          gh release create fnvvr-vr-1.0.2 --target "$GITHUB_SHA" \
+            --title "FNVVR 1.0.2 — OpenXR и VDXR" \
             --notes-file RELEASE_NOTES_RU.md \
-            FNVVR-OpenVR-Win32.zip VegasShaders-FNVVR-source.zip
+            FNVVR-OpenXR-Win32.zip VegasShaders-FNVVR-source.zip

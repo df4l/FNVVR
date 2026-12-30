@@ -50,7 +50,13 @@ namespace dxvk {
     // Initialize extension providers
     m_extProviders.push_back(&DxvkPlatformExts::s_instance);
 #ifdef _WIN32
-    m_extProviders.push_back(&VrInstance::s_instance);
+    // FNVVR supplies Vulkan requirements through its OpenXR backend.
+    // Avoid probing OpenVR (including openvr_api_dxvk.dll) in this mode.
+    auto vrBackend = env::getEnvVar("DXVK_VR_BACKEND");
+    if (vrBackend.empty())
+      vrBackend = m_config.getOption<std::string>("d3d9.vrBackend", "off");
+    if (str::tolower(vrBackend) != "openxr")
+      m_extProviders.push_back(&VrInstance::s_instance);
     m_extProviders.push_back(&DxvkXrProvider::s_instance);
 #endif
     m_extProviders.insert(m_extProviders.end(),
