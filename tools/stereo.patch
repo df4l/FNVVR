@@ -445,3 +445,63 @@ index 15ddf6c..8f30418 100644
 +	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(false, true); }
 +
 +}
+diff --git a/src/hlsl/NewVegas/Shaders/Includes/Parallax.hlsl b/src/hlsl/NewVegas/Shaders/Includes/Parallax.hlsl
+index fe79c69..a09e7bf 100644
+--- a/src/hlsl/NewVegas/Shaders/Includes/Parallax.hlsl
++++ b/src/hlsl/NewVegas/Shaders/Includes/Parallax.hlsl
+@@ -190 +190,3 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-    float nearness = saturate(1.0 - farness);
++    [branch] if (farness < 1.0)
++    {
++        float nearness = saturate(1.0 - farness);
+@@ -192,3 +194,3 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-    #ifdef TERRAIN
+-        float sharpen = TESR_TerrainParallaxData.z ? nearness : 0.25;
+-    #endif
++        #ifdef TERRAIN
++            float sharpen = TESR_TerrainParallaxData.z ? nearness : 0.25;
++        #endif
+@@ -196 +198 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-    eyeTS = normalize(eyeTS);
++        eyeTS = normalize(eyeTS);
+@@ -198,6 +200,6 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-    #ifdef TERRAIN
+-        float L = sqrt(min(dot(gx, gx), dot(gy, gy)));
+-        // UNOFFICIAL IsoHeightTaps (see TESR_TerrainParallaxIso): only the pomDepth taps below see these gradients.
+-        // (Not with terrain blending at 7 layers, or 6 layers with SkylightingMode 1 (fixes-b #8, full define matrix compiled): there the branch takes the shader past ps_3_0's 32 temporary registers and the
+-        // game falls back to its own shader. Those draws strength the anisotropic pomDepth lookups.)
+-// (The no-limits build, NVR_NO_SM3_LIMITS: see TerrainTemplate.hlsl. No temp limit there, so every land shader has it.)
++        #ifdef TERRAIN
++            float L = sqrt(min(dot(gx, gx), dot(gy, gy)));
++            // UNOFFICIAL IsoHeightTaps (see TESR_TerrainParallaxIso): only the pomDepth taps below see these gradients.
++            // (Not with terrain blending at 7 layers, or 6 layers with SkylightingMode 1 (fixes-b #8, full define matrix compiled): there the branch takes the shader past ps_3_0's 32 temporary registers and the
++            // game falls back to its own shader. Those draws strength the anisotropic pomDepth lookups.)
++    // (The no-limits build, NVR_NO_SM3_LIMITS: see TerrainTemplate.hlsl. No temp limit there, so every land shader has it.)
+@@ -205 +207 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-        [branch] if (TESR_TerrainParallaxIso.x > 0.5f) { gx = float2(L, 0); gy = float2(0, L); }
++            [branch] if (TESR_TerrainParallaxIso.x > 0.5f) { gx = float2(L, 0); gy = float2(0, L); }
+@@ -207,4 +209,4 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-        // Fix for angles.
+-        eyeTS.z = ((eyeTS.z * 0.7) + 0.3);
+-        eyeTS.xy /= eyeTS.z;
+-    #endif
++            // Fix for angles.
++            eyeTS.z = ((eyeTS.z * 0.7) + 0.3);
++            eyeTS.xy /= eyeTS.z;
++        #endif
+@@ -212,2 +214,2 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-    float fullDepth = pomDepth;
+-    float halfDepth = fullDepth * 0.5;
++        float fullDepth = pomDepth;
++        float halfDepth = fullDepth * 0.5;
+@@ -215,2 +216,0 @@ float2 getParallaxCoords(float viewDist, float2 uv0, float2 gx, float2 gy, float
+-    [branch] if (farness < 1.0)
+-    {
+@@ -402,0 +403,3 @@ float getParallaxShadowMultipler(float viewDist, float2 uv0, float2 gx, float2 g
++        const float2 rayUV = lightTS.xy * pomDepth;
++        // When the full self-shadow ray is shorter than 1.5 screen pixels, taps fall inside h0's mip footprint.
++        [branch] if (dot(rayUV, rayUV) < 2.25f * L * L) return 1.0f;
+@@ -413,3 +415,0 @@ float getParallaxShadowMultipler(float viewDist, float2 uv0, float2 gx, float2 g
+-        const float2 rayUV = lightTS.xy * pomDepth;
+-        // When the full self-shadow ray is shorter than 1.5 screen pixels, taps fall inside h0's mip footprint.
+-        [branch] if (dot(rayUV, rayUV) < 2.25f * L * L) return 1.0f;
