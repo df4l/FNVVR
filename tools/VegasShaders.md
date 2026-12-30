@@ -41,3 +41,7 @@ Check the Vegas Shaders log for "FNVVR: stereo sun atlas reused" in direct sunli
 With the matching AmbientLight shader, spatial AO feeds the filtered visibility directly to the depth-aware upsample. Look for "FNVVR: spatial AO, no history pass" in the plugin log. Temporal mode, diagnostic views, RT or an older shader cache can trigger the original history path. The four history targets use 32 bytes per AO pixel in total, so a 1024-square buffer avoids 32 MiB before allocator overhead.
 
 Lamp shadow cubes are allocated when a light first needs its slot. A 1024-square R32F cube uses 24 MiB for six faces. Savings vary with the lights encountered during play. The resolution and number of shadow-casting lights are unchanged.
+
+## Depth-aware AO in stereo
+
+For uncropped spatial AO at or below eye resolution the vertical filter stores visibility, split depth and a first-person mask in one RGBA16F texture. The upsample reuses these values for each of its four neighbours. The plugin logs "spatial AO with packed depth and view-model mask" when selected. The regular path remains available for other rendering modes and older shader caches. Check thin edges, weapon silhouettes and close corners in each eye.
