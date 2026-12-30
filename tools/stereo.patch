@@ -352,7 +352,7 @@ index 3af0c68..6ceeeed 100644
 -	D3DXMATRIX	GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale = 1.0f, float MapSize = 0.0f);
 +	D3DXMATRIX	GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale = 1.0f, float MapSize = 0.0f, bool stereo = false);
 diff --git a/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl b/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
-index 15ddf6c..8f30418 100644
+index 15ddf6c..43d2aa5 100644
 --- a/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
 +++ b/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
 @@ -112 +112 @@ static const int SLICES = 2;
@@ -364,12 +364,10 @@ index 15ddf6c..8f30418 100644
 +    float2 ndc = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
 +    ndc -= float2(TESR_ProjectionTransform[2][0], TESR_ProjectionTransform[2][1]);
 +    return float3(ndc / float2(TESR_ProjectionTransform[0][0], TESR_ProjectionTransform[1][1]), 1.0f) * z;
-@@ -402,0 +406,25 @@ float4 Estimate(VSOUT IN) : COLOR0 {
+@@ -402,0 +406,35 @@ float4 Estimate(VSOUT IN) : COLOR0 {
 +float FnvvrSpatialAO = 0.0f;
-+// Final spatial filter. Its spare FP16 channels carry the exact sample
-+// location's depth and view-model mask to all full-resolution consumers.
-+float4 FnvvrBlurY(VSOUT IN) : COLOR0 {
-+    float2 uv = IN.UVCoord;
++// Spatial AO has no RGB bounce. Compile both axes with scalar weights.
++float FnvvrVisibility(float2 uv, float2 axis) {
 +    float depth = readDepthLod(uv);
 +    float tolerance = max(depth * 0.03f, 2.0f);
 +    static const float w[4] = { 0.30f, 0.23f, 0.11f, 0.05f };
@@ -377,34 +375,46 @@ index 15ddf6c..8f30418 100644
 +    float visibility = tex2Dlod(NVR_ALBuffer, float4(uv, 0, 0)).a * total;
 +    [unroll] for (int i = 1; i < 4; ++i) {
 +        [unroll] for (int side = -1; side <= 1; side += 2) {
-+            float2 tap = uv + float2(0, NVR_ALLayout.w * (i * side * BlurStep));
++            float2 tap = uv + axis * NVR_ALLayout.zw * (i * side * BlurStep);
 +            tap = clampToRectIfOn(tap, NVR_ALLayout.zw);
 +            float weight = w[i] * saturate(1.0f - abs(readDepthLod(tap) - depth) / tolerance);
 +            visibility += tex2Dlod(NVR_ALBuffer, float4(tap, 0, 0)).a * weight;
 +            total += weight;
 +        }
 +    }
++    return visibility / total;
++}
++
++float4 FnvvrBlurX(VSOUT IN) : COLOR0 {
++    float visibility = FnvvrVisibility(IN.UVCoord, float2(1, 0));
++    return visibility.xxxx;
++}
++
++// Pack the guide only after both axes have been filtered.
++float4 FnvvrBlurY(VSOUT IN) : COLOR0 {
++    float2 uv = IN.UVCoord;
++    float visibility = FnvvrVisibility(uv, float2(0, 1));
 +    float2 guide = uv - 0.5f * max(NVR_ALLayout.zw - TESR_ReciprocalResolution.xy, 0.0f);
 +    float z = min(readDepthLod(guide), 1048576.0f);
 +    float hi = floor(z / 32.0f);
-+    return float4(visibility / total, hi, z - hi * 32.0f, IsViewModel(guide) ? 1.0f : 0.0f);
++    return float4(visibility, hi, z - hi * 32.0f, IsViewModel(guide) ? 1.0f : 0.0f);
 +}
 +
-@@ -428 +456,3 @@ float4 Blur(VSOUT IN, uniform float2 axis) : COLOR0 {
+@@ -428 +466,3 @@ float4 Blur(VSOUT IN, uniform float2 axis) : COLOR0 {
 -	// UNOFFICIAL 2026-11-13 (rtgi-review R1) GIDenoisedNoBlur (NVR_ALGI.w 2 or 3): the bounce came through the RT denoiser (its a-trous passes test
 +	// Keep alpha for BlurY and red for the depth-aware upsample.
 +    [branch] if (FnvvrSpatialAO > 0.5f) return (visibility / total.x).xxxx;
 +    // UNOFFICIAL 2026-11-13 (rtgi-review R1) GIDenoisedNoBlur (NVR_ALGI.w 2 or 3): the bounce came through the RT denoiser (its a-trous passes test
-@@ -995 +1025 @@ float2 SkyFactorAt(float2 uv, float depth) {
+@@ -995 +1035 @@ float2 SkyFactorAt(float2 uv, float depth) {
 -float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
 +float4 Apply(VSOUT IN, uniform bool sky, uniform bool vrGuides) : COLOR0 {
-@@ -999,0 +1030,2 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
+@@ -999,0 +1040,2 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
 +    // This variant has neither grid bounce nor GI on the first-person model.
 +    [branch] if (vrGuides && viewModel) return color;
-@@ -1022 +1054 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
+@@ -1022 +1064 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
 -	const bool giApply = NVR_ALGI.z * depth > 0.5f;
 +	const bool giApply = !vrGuides && NVR_ALGI.z * depth > 0.5f;
-@@ -1027,3 +1059,12 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
+@@ -1027,3 +1069,12 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
 -			float2 tapDepthUV = tapUV - 0.5f * max(NVR_ALLayout.zw - TESR_ReciprocalResolution.xy, 0.0f);
 -			if (!viewModel && IsViewModel(tapDepthUV)) continue;
 -			float tapDepth = readDepthLod(tapDepthUV);
@@ -420,24 +430,30 @@ index 15ddf6c..8f30418 100644
 +                tapDepth = readDepthLod(tapDepthUV);
 +                value = tex2Dlod(NVR_ALOcclusionHistory, float4(tapUV, 0.0f, 0.0f)).r;
 +            }
-@@ -1034 +1075 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
+@@ -1034 +1085 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
 -			float value = tex2Dlod(NVR_ALOcclusionHistory, float4(tapUV, 0.0f, 0.0f)).r;
 +
-@@ -1096 +1137 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
+@@ -1072 +1123,4 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
+-	[branch] if (NVR_ALFlags.y > 0.5f) {
++    // The outer taps only reduce each bend. If busy already saturates
++    // to zero, the four extra depth reads cannot change the VR result.
++    const bool refineBend = !vrGuides || (bendX + bendY) / depth * 20.0f > 0.1f;
++    [branch] if (NVR_ALFlags.y > 0.5f && refineBend) {
+@@ -1096 +1150 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
 -	[branch] if (NVR_GridData.x > 0.0f) {
 +	[branch] if (!vrGuides && NVR_GridData.x > 0.0f) {
-@@ -1180 +1221 @@ technique AmbientLight {
+@@ -1180 +1234 @@ technique AmbientLight {
 -	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(false); }
 +	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(false, false); }
-@@ -1201 +1242 @@ technique AmbientLightSky {
+@@ -1201 +1255 @@ technique AmbientLightSky {
 -	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(true); }
 +	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(true, false); }
-@@ -1209,0 +1251,12 @@ technique AmbientLightSmooth {
+@@ -1209,0 +1264,12 @@ technique AmbientLightSmooth {
 +
 +technique FnvvrSpatialGuides {
 +	pass Prepare { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Prepare(); }
 +	pass Estimate { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Estimate(); }
-+	pass BlurX { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Blur(float2(1.0f, 0.0f)); }
++	pass BlurX { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 FnvvrBlurX(); }
 +	pass BlurY { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 FnvvrBlurY(); }
 +	pass Accumulate { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Accumulate(); }
 +	pass StatsSample { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 StatsSample(); }
