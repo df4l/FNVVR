@@ -8,6 +8,49 @@ permissions:
   contents: read
 
 jobs:
+  shaders:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: adeesababa/VegasShaders
+          ref: e2fedcb97ac6b27ef44bf034d2b0dad95d2146db
+          path: vs
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - name: Prepare FNVVR companion source
+        run: |
+          python tools/vegas_shaders.py prepare vs
+          Copy-Item tools/vegas_shaders.py,tools/VegasShaders.md,.github/workflows/fnvvr.yml vs/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VegasShaders-FNVVR-source
+          path: |
+            vs/
+            !vs/lib/Bink/binkw32.dll
+          if-no-files-found: error
+      - name: Build Vegas Shaders for xNVSE
+        working-directory: vs
+        run: |
+          nuget restore NewVegasReloaded/packages.config -PackagesDirectory packages -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild TESReloaded.sln /m:2 /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /verbosity:minimal
+      - name: Stage shader files and verify VR profile
+        run: python tools/vegas_shaders.py stage vs companion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VegasShaders-Data
+          path: companion/
+          if-no-files-found: error
+
   release:
     runs-on: ubuntu-24.04
     steps:
@@ -35,13 +78,42 @@ jobs:
           base=https://raw.githubusercontent.com/ValveSoftware/openvr/v2.5.1
           curl -fsSL --retry 3 "$base/bin/win32/openvr_api.dll" -o dist/openvr_api.dll
           curl -fsSL --retry 3 "$base/LICENSE" -o dist/fnvvr/LICENSE-OpenVR.txt
+          # Vegas Shaders fits the sun cascades to the current eye.
+          printf 'd3d9.vrShareShadows = False\n' >> dist/dxvk.conf
           for dll in dist/*.dll; do
             file "$dll" | grep 'PE32 .*Intel 80386'
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: FNVVR-Win32-Release
+          name: FNVVR-Core
           path: dist/
           if-no-files-found: error
       - name: Run VR unit tests
         run: meson test -C build.32 --print-errorlogs
+
+  package:
+    needs: [release, shaders]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FNVVR-Core
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: VegasShaders-Data
+          path: dist
+      - name: Verify Win32 package
+        run: |
+          cd dist
+          file Data/NVSE/Plugins/VegasShaders.dll | grep 'PE32 .*Intel 80386'
+          test -s Data/NVSE/Plugins/VegasShaders.materials.txt
+          test -s Data/NVSE/Plugins/VegasShaders.toml
+          test -s Data/Shaders/VegasShaders/Shaders/DeferredSun.hlsl
+          test -s d3d9.dll
+          test "$(find . -iname d3d9.dll | wc -l)" = 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FNVVR-Win32-Release
+          path: dist/
+          if-no-files-found: error
