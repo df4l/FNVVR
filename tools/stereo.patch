@@ -352,7 +352,7 @@ index 3af0c68..6ceeeed 100644
 -	D3DXMATRIX	GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale = 1.0f, float MapSize = 0.0f);
 +	D3DXMATRIX	GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale = 1.0f, float MapSize = 0.0f, bool stereo = false);
 diff --git a/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl b/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
-index 15ddf6c..43d2aa5 100644
+index 15ddf6c..820d2a9 100644
 --- a/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
 +++ b/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
 @@ -112 +112 @@ static const int SLICES = 2;
@@ -439,16 +439,23 @@ index 15ddf6c..43d2aa5 100644
 +    // to zero, the four extra depth reads cannot change the VR result.
 +    const bool refineBend = !vrGuides || (bendX + bendY) / depth * 20.0f > 0.1f;
 +    [branch] if (NVR_ALFlags.y > 0.5f && refineBend) {
-@@ -1096 +1150 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
+@@ -1092,0 +1147,6 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
++    // The spatial VR pass has no sky, grid bounce or GI. Without light
++    // balancing its final combine needs neither albedo nor its fallback.
++    if (vrGuides) {
++        [branch] if (!balanced && DebugView == 0.0f)
++            return delinearize(float4(lin * ao, color.a));
++    }
+@@ -1096 +1156 @@ float4 Apply(VSOUT IN, uniform bool sky) : COLOR0 {
 -	[branch] if (NVR_GridData.x > 0.0f) {
 +	[branch] if (!vrGuides && NVR_GridData.x > 0.0f) {
-@@ -1180 +1234 @@ technique AmbientLight {
+@@ -1180 +1240 @@ technique AmbientLight {
 -	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(false); }
 +	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(false, false); }
-@@ -1201 +1255 @@ technique AmbientLightSky {
+@@ -1201 +1261 @@ technique AmbientLightSky {
 -	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(true); }
 +	pass Apply { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Apply(true, false); }
-@@ -1209,0 +1264,12 @@ technique AmbientLightSmooth {
+@@ -1209,0 +1270,12 @@ technique AmbientLightSmooth {
 +
 +technique FnvvrSpatialGuides {
 +	pass Prepare { VertexShader = compile vs_3_0 FrameVS(); PixelShader = compile ps_3_0 Prepare(); }
@@ -476,6 +483,15 @@ index 14d0647..ccf497d 100644
 +{
 +    return DepthBlurKeepAt(px, readDepthLod(px.UVCoord), buf, offset_mask, blur_radius, depth_drop, end_fade);
 +}
+diff --git a/src/hlsl/NewVegas/Effects/PointShadows.fx.hlsl b/src/hlsl/NewVegas/Effects/PointShadows.fx.hlsl
+index f0d05c9..202a978 100644
+--- a/src/hlsl/NewVegas/Effects/PointShadows.fx.hlsl
++++ b/src/hlsl/NewVegas/Effects/PointShadows.fx.hlsl
+@@ -174 +174,3 @@ float4 Shadow( VSOUT IN, uniform bool batch ) : COLOR0 {
+-	for (int i = 0; i< 12 && !batch; i++){
++    // After the spotlight every remaining term is nonnegative and the mask saturates.
++    [loop] for (int i = 0; i < 12 && !batch; i++){
++        [branch] if (Shadow >= 1.0f) break;
 diff --git a/src/hlsl/NewVegas/Effects/SunShadows.fx.hlsl b/src/hlsl/NewVegas/Effects/SunShadows.fx.hlsl
 index 247ec84..ae6c207 100644
 --- a/src/hlsl/NewVegas/Effects/SunShadows.fx.hlsl
@@ -506,6 +522,42 @@ index 247ec84..ae6c207 100644
 @@ -515 +522 @@ float4 SharpContactShadow(VSOUT IN) : COLOR0
 -	occl = pows(occl / wTot, 0.3) * facing * ContactNearFade(pixelZ);	// (NearFade)
 +	occl = pows(occl / wTot, 0.3) * facing * nearWeight;	// (NearFade)
+diff --git a/src/hlsl/NewVegas/Shaders/Includes/Object.hlsl b/src/hlsl/NewVegas/Shaders/Includes/Object.hlsl
+index aaa4c1a..030dd32 100644
+--- a/src/hlsl/NewVegas/Shaders/Includes/Object.hlsl
++++ b/src/hlsl/NewVegas/Shaders/Includes/Object.hlsl
+@@ -491,0 +492,2 @@ float3 getSunLightingModel(float specular, float3 toSun, float3 radiance, float3
++        const float3 plainSun = (1.0f - metal) * graded * shades(normalize(N), normalize(toSun)) * scaled;
++        [branch] if (FD_SUN_SPEC_FADE == 0.0f) return MICRO_SHADOW(N, toSun) plainSun;
+@@ -493 +495 @@ float3 getSunLightingModel(float specular, float3 toSun, float3 radiance, float3
+-        return MICRO_SHADOW(N, toSun) lerp((1.0f - metal) * graded * shades(normalize(N), normalize(toSun)) * scaled, sunLit, FD_SUN_SPEC_FADE);
++        return MICRO_SHADOW(N, toSun) lerp(plainSun, sunLit, FD_SUN_SPEC_FADE);
+diff --git a/src/hlsl/NewVegas/Shaders/Includes/PBR.hlsl b/src/hlsl/NewVegas/Shaders/Includes/PBR.hlsl
+index 1e90a58..3fd83c0 100644
+--- a/src/hlsl/NewVegas/Shaders/Includes/PBR.hlsl
++++ b/src/hlsl/NewVegas/Shaders/Includes/PBR.hlsl
+@@ -344,0 +345,3 @@ float3 PBRSpecular(float metal, float r, float3 baseColor, float3 N, float3 V, f
++#ifdef PBR_SPEC_FADE
++    [branch] if (NVR_SpecFade.x == 0.0f) return 0.0f;
++#endif
+@@ -371,0 +375,7 @@ float3 PBR(float metal, float r, float3 baseColor, float3 N, float3 V, float3 L,
++#if defined(PBR_SPEC_FADE) && !defined(PBR_SPEC_FADE_HIGHLIGHT_ONLY)
++    // Keep the lamp's cosine floor, which differs from PBRDiffuse.
++    [branch] if (NVR_SpecFade.x == 0.0f) {
++        float cosine = max(shades(normalize(N), normalize(L)), 0.00001);
++        return (1.0f - metal) * baseColor * (cosine * radiance);
++    }
++#endif
+@@ -412,0 +423,3 @@ float3 PBRSunSpecular(float metal, float r, float3 baseColor, float3 N, float3 V
++#ifdef PBR_SPEC_FADE
++    [branch] if (NVR_SpecFade.x == 0.0f) return 0.0f;
++#endif
+@@ -456,0 +470,5 @@ float3 PBRSun(float metal, float r, float3 baseColor, float3 N, float3 V, float3
++#if defined(PBR_SPEC_FADE) && !defined(PBR_SPEC_FADE_HIGHLIGHT_ONLY) && !(PBR_MULTI_SCATTER && defined(PBR_CLEARCOAT_AMT))
++    // A separate clear coat can still contribute after the base highlight fades.
++    [branch] if (NVR_SpecFade.x == 0.0f)
++        return (1.0f - metal) * baseColor * shades(normalize(N), normalize(L)) * radiance;
++#endif
 diff --git a/src/hlsl/NewVegas/Shaders/Includes/Parallax.hlsl b/src/hlsl/NewVegas/Shaders/Includes/Parallax.hlsl
 index fe79c69..a09e7bf 100644
 --- a/src/hlsl/NewVegas/Shaders/Includes/Parallax.hlsl
