@@ -1,0 +1,47 @@
+name: FNVVR Win32
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build glslang-tools g++-mingw-w64-i686-posix
+          for tool in gcc g++; do
+            sudo update-alternatives --set i686-w64-mingw32-$tool /usr/bin/i686-w64-mingw32-$tool-posix
+          done
+      - name: Compile x86 Release
+        run: |
+          meson setup --cross-file build-win32.txt --buildtype release build.32
+          ninja -C build.32 -j 3
+      - name: Package OpenVR
+        run: |
+          mkdir -p dist/fnvvr
+          cp build.32/src/d3d9/d3d9.dll dxvk.conf dist/
+          cp src/d3d9/vr/openvr/*.json src/d3d9/vr/texts/*.txt dist/fnvvr/
+          printf '\nd3d9.vrBackend = openvr\nd3d9.hideNvidiaGpu = False\n' >> dist/dxvk.conf
+          base=https://raw.githubusercontent.com/ValveSoftware/openvr/v2.5.1
+          curl -fsSL --retry 3 "$base/bin/win32/openvr_api.dll" -o dist/openvr_api.dll
+          curl -fsSL --retry 3 "$base/LICENSE" -o dist/fnvvr/LICENSE-OpenVR.txt
+          for dll in dist/*.dll; do
+            file "$dll" | grep 'PE32 .*Intel 80386'
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FNVVR-Win32-Release
+          path: dist/
+          if-no-files-found: error
+      - name: Run VR unit tests
+        run: meson test -C build.32 --print-errorlogs
