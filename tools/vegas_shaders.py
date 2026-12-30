@@ -25,7 +25,7 @@ def prepare(root):
 def profile(defaults):
     # Use spatial AO. Sharing temporal histories across alternating eye views
     # would reproject the left eye into the right. Keep VR in charge of the camera.
-    keep = {"AmbientOcclusion", "ShadowsExteriors", "ShadowsInteriors", "SunFar",
+    keep = {"AmbientLight", "ShadowsExteriors", "ShadowsInteriors", "SunFar",
             "PBR", "Terrain", "Skin", "POM", "Grass", "Tonemapping"}
     changes = {}
     settings = tomllib.loads(defaults)
@@ -47,6 +47,20 @@ def profile(defaults):
                 "Quality.DeferredFirstPerson", "Quality.DeferredFirstPersonLive"):
         changes["_Main.Main." + key] = False
 
+    # AmbientLight provides half-size horizon AO with depth-aware upsampling.
+    # Standalone AO stays off to avoid applying occlusion twice.
+    for key in ("Temporal", "ComputeGI", "LowScaleFullRes"):
+        changes["_Shaders.AmbientLight.Main." + key] = False
+    changes["_Main.Main.ReducedQuality.ParallaxLite"] = True
+    changes.update({
+        "_Shaders.AmbientLight.Main.NormalSmoothing": 8,
+        "_Shaders.AmbientLight.Main.OcclusionStrength": 1.65,
+        "_Shaders.PBR.Main.SpecularDistance": 4200.0,
+        "_Shaders.POM.Main.ShadowsMaxDistance": 1024.0,
+        "_Shaders.Terrain.Parallax.MaxDistance": 3072,
+        "_Shaders.Terrain.Parallax.ShadowsMaxDistance": 1024.0,
+    })
+
     section = ""
     result = []
     for line in defaults.splitlines():
@@ -54,7 +68,7 @@ def profile(defaults):
             section = line[1:line.index("]")]
         key = section + "." + line.partition("=")[0].strip()
         if key in changes:
-            line, count = re.subn(r"(?<==)(\s*)(true|false)\b",
+            line, count = re.subn(r"(?<==)(\s*)(true|false|[0-9]+(?:\.[0-9]+)?)\b",
                                   lambda m: m[1] + str(changes[key]).lower(), line, count=1)
             assert count == 1, key
         result.append(line)
@@ -64,7 +78,7 @@ def profile(defaults):
         actual = parsed
         for part in key.split("."):
             actual = actual[part]
-        assert actual is value, key
+        assert type(actual) is type(value) and actual == value, key
     for name in keep:
         assert parsed["_Shaders"][name]["Status"]["Enabled"]
     return output

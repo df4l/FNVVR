@@ -17,3 +17,11 @@ Source from https://github.com/adeesababa/VegasShaders/tree/e2fedcb97ac6b27ef44b
 based on TESReloaded by Alessio Tamburini and contributors. See License.md and COPYING.txt.
 The matching source artifact includes the modified tree and submodules. Build instructions and VR changes are in
 .github/workflows/fnvvr.yml and tools/vegas_shaders.py in https://github.com/Danila228-vr/FNVVR.
+
+## Stereo rendering
+
+Use the paired FNVVR and VegasShaders binaries. The companion receives the eye and frame number from the VR shadow pass. Both eyes use the same outdoor sun atlas when the views match. An atlas change, camera cut, extra view or sun transition falls back to the normal pass. Lamp and character maps remain independent. Keep vrShareShadows off so FNVVR does not skip the companion's right-eye setup.
+
+The half-resolution AO pass is under AmbientLight. Leave the separate AmbientOcclusion switch off. The effect uses spatial filtering and depth-aware upsampling. This profile reduces terrain parallax and relief shadow distances while retaining near-field materials.
+
+Check the Vegas Shaders log for "FNVVR: stereo sun atlas reused" in direct sunlight. The VR log includes GPU timings. For a 72 Hz headset, the frame budget is 13.89 ms. Compare with the same save and headset resolution, especially at screen edges, doorways, in the scope and while turning.

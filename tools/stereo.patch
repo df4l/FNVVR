@@ -1,0 +1,129 @@
+diff --git a/NewVegasReloaded/Exports.def b/NewVegasReloaded/Exports.def
+index dbbca7f..eaecde1 100644
+--- a/NewVegasReloaded/Exports.def
++++ b/NewVegasReloaded/Exports.def
+@@ -4 +4,2 @@ NVSEPlugin_Query
+-NVSEPlugin_Load
+\ No newline at end of file
++NVSEPlugin_Load
++FnvvrSunPassV1
+diff --git a/src/core/ShadowManager.cpp b/src/core/ShadowManager.cpp
+index d013053..559eafb 100644
+--- a/src/core/ShadowManager.cpp
++++ b/src/core/ShadowManager.cpp
+@@ -2437,0 +2438,8 @@ static bool DrawSunLayer(IDirect3DDevice9* Device, ShadowsExteriorEffect* Shadow
++// FNVVR brackets the original offscreen call. A scope, extra view or
++// skipped eye cannot consume an atlas belonging to a different pair.
++static thread_local unsigned vrPair = 0, vrEye = 0;
++extern "C" void __cdecl FnvvrSunPassV1(unsigned pair, unsigned eye) {
++    vrPair = pair;
++    vrEye = eye;
++}
++
+@@ -2438,0 +2447,10 @@ void ShadowManager::RenderShadowMaps() {
++    struct StereoAtlas {
++        unsigned pair;
++        const void* surface;
++        D3DXVECTOR3 camera, forward, sun;
++    };
++    static thread_local StereoAtlas left = {0, nullptr, {0,0,0}, {0,0,0}, {0,0,0}};
++    const StereoAtlas previous = left;
++    left.pair = 0;
++    const unsigned pair = vrPair, eye = vrEye;
++    vrPair = 0;
+@@ -2774 +2792,14 @@ void ShadowManager::RenderShadowMaps() {
+-			if (cachedDistant) CollectMovers(sunDir);
++			const bool vrEligible = pair && cachedDistant && !sunLayers && !captureStaticOld
++                && !SunFadeDeferred::Fading && fx->ShadowAtlasSurface && !fx->ShadowAtlasSurfaceMSAA;
++            const auto eyePosition = WorldSceneGraph->camera->m_worldTransform.pos.toD3DXVEC3();
++            const auto& facing = TheRenderManager->CameraForward;
++            const D3DXVECTOR3 eyeForward(facing.x, facing.y, facing.z);
++            bool reuseSun = false;
++            if (vrEligible && eye == 1 && previous.pair == pair && !ForceAllCascades
++                && SunAtlasDrawn && previous.surface == fx->ShadowAtlasSurface) {
++                const D3DXVECTOR3 delta = eyePosition - previous.camera;
++                reuseSun = D3DXVec3LengthSq(&delta) <= 64.0f
++                    && D3DXVec3Dot(&eyeForward, &previous.forward) > 0.9999f
++                    && D3DXVec3Dot(&sunDir, &previous.sun) > 0.999999f;
++            }
++            if (cachedDistant && !reuseSun) CollectMovers(sunDir);
+@@ -2892 +2923,13 @@ void ShadowManager::RenderShadowMaps() {
+-				if (sunLayers && (i == MapMiddle || i == MapFar) && DrawSunLayer(dev, fx, i, sunDir, ForceAllCascades, layerMargin, layerMaxAge)) {
++				if (reuseSun) {
++                    // Matrices and selection spheres are camera-relative.
++                    const D3DXVECTOR3 d = eyePosition - sm->CameraTranslation;
++                    D3DXMATRIX shift;
++                    D3DXMatrixTranslation(&shift, d.x, d.y, d.z);
++                    sm->ShadowCameraToLight = shift * sm->ShadowCameraToLight;
++                    sm->CameraTranslation = eyePosition;
++                    sm->ShadowMapCascadeCenterRadius.x -= d.x;
++                    sm->ShadowMapCascadeCenterRadius.y -= d.y;
++                    sm->ShadowMapCascadeCenterRadius.z -= d.z;
++                    continue;
++                }
++                if (sunLayers && (i == MapMiddle || i == MapFar) && DrawSunLayer(dev, fx, i, sunDir, ForceAllCascades, layerMargin, layerMaxAge)) {
+@@ -2907 +2950 @@ void ShadowManager::RenderShadowMaps() {
+-				bool update = ForceAllCascades || SunCascadeUpdatesOnFrame(i, FrameCounter, updatePeriod);
++				bool update = ForceAllCascades || SunCascadeUpdatesOnFrame(i, vrEligible ? pair : FrameCounter, updatePeriod);
+@@ -2981 +3024 @@ void ShadowManager::RenderShadowMaps() {
+-					cascadeViewProj[i] = fx->GetCascadeViewProj(sm, &sunDir);
++					cascadeViewProj[i] = fx->GetCascadeViewProj(sm, &sunDir, 1.0f, 0.0f, vrEligible);
+@@ -3109,0 +3153,7 @@ void ShadowManager::RenderShadowMaps() {
++            if (vrEligible && eye == 0 && SunAtlasDrawn)
++                left = {pair, fx->ShadowAtlasSurface, eyePosition, eyeForward, sunDir};
++            if (reuseSun) {
++                static bool reported = false;
++                if (!reported) Logger::Log("FNVVR: stereo sun atlas reused with right-eye translation");
++                reported = true;
++            }
+@@ -3190 +3240 @@ void ShadowManager::RenderShadowMaps() {
+-			if (fx->Settings.ShadowMaps.Prefilter) {
++			if (updatedCascades && fx->Settings.ShadowMaps.Prefilter) {
+@@ -3195 +3245 @@ void ShadowManager::RenderShadowMaps() {
+-			if (fx->Settings.ShadowMaps.Mipmaps)
++			if (updatedCascades && fx->Settings.ShadowMaps.Mipmaps)
+diff --git a/src/effects/ShadowsExteriors/ShadowsExterior.cpp b/src/effects/ShadowsExteriors/ShadowsExterior.cpp
+index 0dfc14c..e7aa44e 100644
+--- a/src/effects/ShadowsExteriors/ShadowsExterior.cpp
++++ b/src/effects/ShadowsExteriors/ShadowsExterior.cpp
+@@ -1980 +1980 @@ void Vector4Round(D3DXVECTOR4* out, D3DXVECTOR4* in) {
+-D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale, float MapSize) {
++D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale, float MapSize, bool stereo) {
+@@ -2010,0 +2011,20 @@ D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMa
++    // Cover both horizontally mirrored eye frusta. Expand before computing
++    // caster planes and the selection sphere, including up to 8 units of IPD.
++    if (stereo) {
++        for (int j = 0; j < 8; j += 4) {
++            D3DXVECTOR3 right = corners[j + 1] - corners[j];
++            if (D3DXVec3LengthSq(&right) < 1e-8f) continue;
++            D3DXVec3Normalize(&right, &right);
++            const D3DXVECTOR3 mid = (corners[j] + corners[j + 1]) * 0.5f;
++            const auto& inv = TheRenderManager->InvViewMatrix;
++            const auto localMid = mid - D3DXVECTOR3(inv._41, inv._42, inv._43);
++            const float offset = D3DXVec3Dot(&localMid, &right);
++            const auto padLeft = right * (8.0f + (std::max)(0.0f, 2.0f * offset));
++            const auto padRight = right * (8.0f + (std::max)(0.0f, -2.0f * offset));
++            corners[j] -= padLeft;
++            corners[j + 3] -= padLeft;
++            corners[j + 1] += padRight;
++            corners[j + 2] += padRight;
++        }
++    }
++
+@@ -2056 +2076 @@ D3DXMATRIX ShadowsExteriorEffect::GetCascadeViewProj(ShadowMapSettings* ShadowMa
+-	radius *= fovFactor;
++	radius *= stereo ? (std::max)(1.0f, fovFactor) : fovFactor;
+diff --git a/src/effects/ShadowsExteriors/ShadowsExterior.h b/src/effects/ShadowsExteriors/ShadowsExterior.h
+index 3af0c68..6ceeeed 100644
+--- a/src/effects/ShadowsExteriors/ShadowsExterior.h
++++ b/src/effects/ShadowsExteriors/ShadowsExterior.h
+@@ -391 +391 @@ public:
+-	D3DXMATRIX	GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale = 1.0f, float MapSize = 0.0f);
++	D3DXMATRIX	GetCascadeViewProj(ShadowMapSettings* ShadowMap, D3DXVECTOR3* SunDir, float ExtentScale = 1.0f, float MapSize = 0.0f, bool stereo = false);
+diff --git a/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl b/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
+index 15ddf6c..ce947e7 100644
+--- a/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
++++ b/src/hlsl/NewVegas/Effects/AmbientLight.fx.hlsl
+@@ -112 +112 @@ static const int SLICES = 2;
+-static const int STEPS = 4;
++static const int STEPS = 3; // FNVVR: 12 horizon taps per half-resolution pixel

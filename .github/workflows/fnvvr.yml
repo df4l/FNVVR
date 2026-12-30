@@ -28,8 +28,11 @@ jobs:
       - uses: NuGet/setup-nuget@v2
       - name: Prepare FNVVR companion source
         run: |
+          git -C vs apply --unidiff-zero --ignore-space-change ../tools/stereo.patch
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tools/vegas_shaders.py prepare vs
-          Copy-Item tools/vegas_shaders.py,tools/VegasShaders.md,.github/workflows/fnvvr.yml vs/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item tools/vegas_shaders.py,tools/VegasShaders.md,tools/stereo.patch,.github/workflows/fnvvr.yml vs/
       - uses: actions/upload-artifact@v4
         with:
           name: VegasShaders-FNVVR-source
@@ -78,8 +81,8 @@ jobs:
           base=https://raw.githubusercontent.com/ValveSoftware/openvr/v2.5.1
           curl -fsSL --retry 3 "$base/bin/win32/openvr_api.dll" -o dist/openvr_api.dll
           curl -fsSL --retry 3 "$base/LICENSE" -o dist/fnvvr/LICENSE-OpenVR.txt
-          # Vegas Shaders fits the sun cascades to the current eye.
-          printf 'd3d9.vrShareShadows = False\n' >> dist/dxvk.conf
+          # Let the plugin share only its sun atlas. Keep per-eye lighting.
+          printf 'd3d9.vrShareShadows = False\nd3d9.vrGpuTimings = True\n' >> dist/dxvk.conf
           for dll in dist/*.dll; do
             file "$dll" | grep 'PE32 .*Intel 80386'
           done

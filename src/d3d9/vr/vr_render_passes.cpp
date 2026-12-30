@@ -1,3 +1,4 @@
+#include <windows.h>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -149,8 +150,11 @@ namespace dxvk {
     if (m_cpuSampler)
       m_phaseBeforeEye = m_cpuSampler->setPhase(vrCpuEyePhase(eye, VrRenderPass::Eye));
 
-    if (eye == 0)
+    if (eye == 0) {
+      if (++m_stereoPair == 0)
+        ++m_stereoPair;
       m_shadowsDrawnForLeft = false;
+    }
   }
 
 
@@ -217,6 +221,24 @@ namespace dxvk {
 
   template<typename Fn>
   uintptr_t VrRenderPasses::runShadows(Fn&& fn) {
+    // The companion needs its per-eye light setup even when the sun
+    // atlas can be reused. Never skip its entire second pass.
+    using StereoPass = void (__cdecl*)(uint32_t, uint32_t);
+    static const auto stereo = []() -> StereoPass {
+      auto module = GetModuleHandleW(L"VegasShaders.dll");
+      if (!module)
+        return nullptr;
+      auto entry = reinterpret_cast<StereoPass>(GetProcAddress(module, "FnvvrSunPassV1"));
+      if (entry)
+        Logger::info("VR: Vegas Shaders stereo sun pass available");
+      return entry;
+    }();
+    if (stereo && m_eye != NoEye && !multiThreadedRendering()) {
+      stereo(m_stereoPair, m_eye);
+      auto result = runPass(VrRenderPass::Shadows, std::forward<Fn>(fn));
+      stereo(0, 0);
+      return result;
+    }
     if (m_eye == NoEye || !sharesShadows())
       return runPass(VrRenderPass::Shadows, std::forward<Fn>(fn));
 

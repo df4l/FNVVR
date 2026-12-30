@@ -203,6 +203,7 @@ namespace dxvk {
     bool     m_inWorld             = false;
     bool     m_scissorFound        = false;
 
+    uint32_t m_stereoPair = 0;
     bool     m_shadowsDrawnForLeft = false;
     uint32_t m_shadowsReused       = 0;
 
