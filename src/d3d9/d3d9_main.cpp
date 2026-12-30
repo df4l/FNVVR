@@ -33,6 +33,11 @@ namespace dxvk {
 
 extern "C" {
 
+  // Presence identifies the VR runtime without claiming the NVR compute interface.
+  DLLEXPORT unsigned int __cdecl FNVVR_D3D9_Runtime_v1() {
+    return 1u;
+  }
+
   DLLEXPORT IDirect3D9* __stdcall Direct3DCreate9(UINT nSDKVersion) {
     IDirect3D9Ex* pDirect3D = nullptr;
     dxvk::CreateD3D9(false, &pDirect3D, nullptr, 0);

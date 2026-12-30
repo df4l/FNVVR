@@ -8,6 +8,10 @@ Report problems to the FNVVR fork. Do not sell the binaries.
 3. Extract the combined archive beside FalloutNV.exe, keeping Data intact. Use FNVVR's d3d9.dll. Launch via xNVSE.
 4. Check VegasShaders-Logs and d3d9.log. Test sun shadows, indoor lights, contact shading and terrain in both eyes.
 
+## Matching runtime
+
+Update both the root d3d9.dll and Data/NVSE/Plugins/VegasShaders.dll from the same package. Keep dxvk.conf. The VR runtime exports FNVVR_D3D9_Runtime_v1. The companion uses D3D9 shader passes through FNVVR and leaves ID3D9NvrExt features off. It does not load a second runtime from VSDxvk. Look for "FNVVR: D3D9 shader passes" in the VegasShaders log.
+
 ## Launcher controls
 
 Set Shadows in FalloutNVLauncher and save before starting the game via xNVSE. Restart the game after changing the launcher settings. The plugin reads Display in Fallout.ini and then FalloutPrefs.ini at startup. No in-game menu is required.

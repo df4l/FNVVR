@@ -7,6 +7,83 @@ index dbbca7f..eaecde1 100644
 \ No newline at end of file
 +NVSEPlugin_Load
 +FnvvrSunPassV1
+diff --git a/NewVegasReloaded/Main.cpp b/NewVegasReloaded/Main.cpp
+index ed39733..c757185 100644
+--- a/NewVegasReloaded/Main.cpp
++++ b/NewVegasReloaded/Main.cpp
+@@ -270,2 +270,2 @@ extern "C" {
+-		LoadStep = "the DXVK loader";
+-		if (!nvse->IsEditor) DxvkLoader::Load();	// before anything asks which d3d9.dll this is, and before the game makes its Direct3D
++        // FNVVR owns Direct3DCreate9 and the OpenVR session. Never redirect
++        // the game's entry points to another copy of DXVK from a mod manager.
+diff --git a/src/core/DxvkCompute.cpp b/src/core/DxvkCompute.cpp
+index ea503e4..5b4a28d 100644
+--- a/src/core/DxvkCompute.cpp
++++ b/src/core/DxvkCompute.cpp
+@@ -152,31 +152,19 @@ void DxvkCompute::Initialize(IDirect3DDevice9* device) {
+-	ID3D9NvrExt* ext = nullptr;
+-	if (FAILED(device->QueryInterface(__uuidof(ID3D9NvrExt), (void**)&ext)) || !ext) {
+-		char runtimePath[MAX_PATH] = {};
+-		HMODULE runtime = DxvkLoader::Runtime();
+-		const bool gotPath = runtime && GetModuleFileNameA(runtime, runtimePath, MAX_PATH) != 0;
+-		std::string body;
+-		if (!DxvkLoader::OverridingWrapper.empty()) {
+-			body = "A d3d9.dll wrapper in the Fallout New Vegas game folder blocked Vegas Shaders' DXVK runtime:\n  " +
+-				DxvkLoader::OverridingWrapper +
+-				"\n\nVegas Shaders requires Data\\NVSE\\Plugins\\VSDxvk\\d3d9.dll.\n"
+-				"Remove or rename d3d9.dll in the game folder and relaunch Fallout New Vegas.";
+-			_snprintf_s(StatusText, sizeof(StatusText), _TRUNCATE, "Vegas Shaders DXVK blocked by root d3d9.dll wrapper");
+-		}
+-		else if (gotPath && DxvkLoader::IsDxvk(runtimePath, runtime)) {
+-			body = std::string("Running under stock or non-fork DXVK without the Vegas Shaders DXVK extension:\n  ") +
+-				runtimePath +
+-				"\n\nVegas Shaders requires its bundled Data\\NVSE\\Plugins\\VSDxvk\\d3d9.dll.\n"
+-				"Ensure Data\\NVSE\\Plugins\\VSDxvk\\d3d9.dll is installed and delete any leftover d3d9.dll or dxvk.conf in the Fallout New Vegas game folder.";
+-			_snprintf_s(StatusText, sizeof(StatusText), _TRUNCATE, "Stock/non-fork DXVK loaded without Vegas Shaders extension");
+-		}
+-		else {
+-			body = "Vegas Shaders requires its bundled Vulkan/DXVK runtime (Data\\NVSE\\Plugins\\VSDxvk\\d3d9.dll) and cannot run on native Direct3D 9.";
+-			if (gotPath) body += std::string("\nLoaded Direct3D 9 runtime:\n  ") + runtimePath;
+-			body += "\n\nReinstall Vegas Shaders so Data\\NVSE\\Plugins\\VSDxvk\\d3d9.dll is present, and remove any conflicting d3d9.dll from the Fallout New Vegas game folder.";
+-			_snprintf_s(StatusText, sizeof(StatusText), _TRUNCATE, "Vegas Shaders DXVK runtime not loaded (native D3D9)");
+-		}
+-		Logger::Log("[ERROR] Vegas Shaders DXVK required: %s", StatusText);
+-		MessageBoxA(nullptr, body.c_str(), "Vegas Shaders - DXVK Runtime Required", MB_OK | MB_ICONERROR | MB_TOPMOST);
+-		ExitProcess(1);
+-		return;
+-	}
++    ExtInfo = {};
++    if (DxvkLoader::IsFnvvr()) {
++        // Ext remains null. Available(), PassesOn() and PassesOnRect() must
++        // all stay false so effects use the existing D3D9 shader paths.
++        _snprintf_s(StatusText, sizeof(StatusText), _TRUNCATE,
++            "FNVVR: D3D9 shader passes on VR DXVK, NVR compute unavailable");
++        Logger::Log("%s", StatusText);
++        return;
++    }
++
++    ID3D9NvrExt* ext = nullptr;
++    if (FAILED(device->QueryInterface(__uuidof(ID3D9NvrExt), (void**)&ext)) || !ext) {
++        Logger::Log("[ERROR] FNVVR: missing or mismatched VR d3d9.dll");
++        MessageBoxA(nullptr, "Install d3d9.dll beside FalloutNV.exe and VegasShaders.dll in Data\\NVSE\\Plugins "
++            "from the same updated FNVVR package. Keep dxvk.conf. Do not install a separate VSDxvk runtime.",
++            "FNVVR - Runtime mismatch", MB_OK | MB_ICONERROR | MB_TOPMOST);
++        ExitProcess(1);
++        return;
++    }
+@@ -189 +177 @@ void DxvkCompute::Initialize(IDirect3DDevice9* device) {
+-			"Update Data\\NVSE\\Plugins\\VSDxvk\\d3d9.dll from the matching Vegas Shaders release and relaunch Fallout New Vegas.",
++			"Restore d3d9.dll and VegasShaders.dll from the same updated FNVVR package.",
+diff --git a/src/core/DxvkLoader.h b/src/core/DxvkLoader.h
+index 766e5cb..0f2cb63 100644
+--- a/src/core/DxvkLoader.h
++++ b/src/core/DxvkLoader.h
+@@ -35,0 +36,5 @@ namespace DxvkLoader {
++    inline bool IsFnvvr() {
++        HMODULE runtime = Runtime();
++        return runtime && GetProcAddress(runtime, "FNVVR_D3D9_Runtime_v1") != nullptr;
++    }
++
 diff --git a/src/core/EffectRecord.cpp b/src/core/EffectRecord.cpp
 index c616060..9747c6d 100644
 --- a/src/core/EffectRecord.cpp
@@ -67,6 +144,15 @@ index 0000000..0cfe2f6
 +        return prefs.size && prefs.draw != 0 ? prefs.size : fallback;
 +    }
 +}
+diff --git a/src/core/InstallCheck.cpp b/src/core/InstallCheck.cpp
+index 6525358..7ddd8aa 100644
+--- a/src/core/InstallCheck.cpp
++++ b/src/core/InstallCheck.cpp
+@@ -212,0 +213,4 @@ void InstallCheck::OnDevice(const std::string& gpuWindows, const std::string& gp
++    if (DxvkLoader::IsFnvvr()) {
++        Add(Level::Info, "device", "FNVVR DXVK active, using D3D9 shader passes");
++        return;
++    }
 diff --git a/src/core/SettingManager.cpp b/src/core/SettingManager.cpp
 index b07c286..ec8eceb 100644
 --- a/src/core/SettingManager.cpp
