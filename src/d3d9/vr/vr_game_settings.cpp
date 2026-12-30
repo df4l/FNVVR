@@ -26,6 +26,8 @@ namespace dxvk {
       float       floatValue;
     };
 
+    // Leave shadow enablement, quality and actor limits to the game. It can
+    // save runtime overrides back to FalloutPrefs.ini on exit.
     constexpr ForcedSetting Values[] = {
       { VrGame::SettingForceHighDetailReflections, "bForceHighDetailReflections:Water",                SettingType::Bool,  0,     0.0f   },
       { VrGame::SettingMultiThreadAudio,           "bMultiThreadAudio:Audio",                          SettingType::Bool,  1,     0.0f   },
@@ -39,9 +41,6 @@ namespace dxvk {
       { VrGame::SettingDoHighDynamicRange,         "bDoHighDynamicRange:BlurShaderHDR",                SettingType::Bool,  1,     0.0f   },
       { VrGame::SettingUseBlurShader,              "bUseBlurShader:BlurShader",                        SettingType::Bool,  0,     0.0f   },
       { VrGame::SettingLightEffectFadeDuration,    "fLightEffectFadeDuration:Pipboy",                  SettingType::Float, 0,     400.0f },
-      { VrGame::SettingDrawShadows,                "bDrawShadows:Display",                             SettingType::Bool,  0,     0.0f   },
-      { VrGame::SettingActorShadowCountInt,        "iActorShadowCountInt:Display",                     SettingType::Int,   0,     0.0f   },
-      { VrGame::SettingActorShadowCountExt,        "iActorShadowCountExt:Display",                     SettingType::Int,   0,     0.0f   },
     };
 
 
