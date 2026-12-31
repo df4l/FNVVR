@@ -253,6 +253,11 @@ namespace dxvk {
    */
   bool vrComputeScopeLensBounds(const VrScopeLensMesh& mesh, const VrFov& fov, VrScopeLensBounds& bounds);
 
+  /// Bias only the depth of a weapon lens past the model's rear glass.
+  /// The aperture, reticle coordinates and perspective divisor stay unchanged.
+  void vrClearScopeGlass(const VrScopeLens& lens, const VrGameCameraPose& eye,
+                         const VrScopeLensMesh& mesh, std::array<float, 16>& projection);
+
   /**
    * \brief Projection of an eye for the device, in row-vector order
    *

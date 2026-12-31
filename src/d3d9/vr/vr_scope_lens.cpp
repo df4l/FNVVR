@@ -534,6 +534,48 @@ namespace dxvk {
   }
 
 
+  void vrClearScopeGlass(const VrScopeLens& lens, const VrGameCameraPose& eye,
+                         const VrScopeLensMesh& mesh, std::array<float, 16>& projection) {
+    if (lens.kind != VrOpticKind::Scope)
+      return;
+
+    // A replacement material can turn the convex rear glass into an opaque
+    // depth writer. Keep ordinary depth testing when looking at the housing.
+    const VrVector3 toLens = lens.eyepiece.position - eye.position;
+    const float distance = vrLength(toLens);
+    const float radius = std::min(lens.halfWidth, lens.halfHeight);
+    if (!(distance > 0 && radius > 0))
+      return;
+    const float facing = vrDot(toLens, lens.eyepiece.forward) / distance;
+    const float alignment = smoothstep(0.90f, 0.98f, facing);
+    if (!(alignment > 0))
+      return;
+
+    // z_ndc = P33 + P43 / z. Recover the actual near plane for either
+    // depth convention and keep even the closest edge inside the frustum.
+    const float nearNdc = projection[14] > 0 ? 1.0f : 0.0f;
+    const float divisor = nearNdc - projection[10];
+    if (divisor == 0) return;
+    const float nearZ = projection[14] / divisor;
+    float closest = mesh[0].z, farthest = mesh[0].z;
+    for (uint32_t i = 0; i < VrScopeLensSegments; ++i) {
+      float z = mesh[1 + (VrScopeLensRings - 1) * VrScopeLensSegments + i].z;
+      closest = std::min(closest, z);
+      farthest = std::max(farthest, z);
+    }
+    if (!(nearZ > 0 && closest > nearZ))
+      return;
+
+    // Allow at most one centimetre (about 0.7 game units) of glass.
+    // Scale P43 only, equivalent to testing at z * scale along each
+    // eye ray. No change to clip x, y or w, even for asymmetric eyes.
+    const float clearance = std::min(0.70f, 0.5f * radius) * alignment;
+    const float scale = std::max(1.0f - clearance / farthest, nearZ / closest + 0.0001f);
+    if (scale > 0 && scale < 1)
+      projection[14] /= scale;
+  }
+
+
   std::array<float, 16> vrComputeEyeProjection(const VrFov& fov, float nearDistance, float farDistance) {
     float left   = std::tan(fov.angleLeft);
     float right  = std::tan(fov.angleRight);
