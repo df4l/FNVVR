@@ -861,8 +861,6 @@ namespace dxvk {
 
     bool cullingView(VrGameCameraPose& pose, VrGameFrustum& frustum);
 
-    bool sharedPassView(VrGameCameraPose& pose, VrGameFrustum& frustum);
-
     void updatePipBoyGaze(
       const VrInputState&         input,
             VrGameStateKind       state,

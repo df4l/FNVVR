@@ -8,46 +8,12 @@ permissions:
   contents: read
 
 jobs:
-  shaders:
+  openxr:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: adeesababa/VegasShaders
-          ref: e2fedcb97ac6b27ef44bf034d2b0dad95d2146db
-          path: vs
-          submodules: recursive
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: microsoft/setup-msbuild@v2
-      - uses: NuGet/setup-nuget@v2
-      - name: Prepare FNVVR companion source
-        run: |
-          git -C vs apply --unidiff-zero --ignore-space-change ../tools/stereo.patch
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tools/vegas_shaders.py prepare vs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item tools/vegas_shaders.py,tools/VegasShaders.md,tools/stereo.patch,.github/workflows/fnvvr.yml vs/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: VegasShaders-FNVVR-source
-          path: |
-            vs/
-            !vs/lib/Bink/binkw32.dll
-          if-no-files-found: error
-      - name: Build Vegas Shaders for xNVSE
-        working-directory: vs
-        run: |
-          nuget restore NewVegasReloaded/packages.config -PackagesDirectory packages -NonInteractive
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          msbuild TESReloaded.sln /m:2 /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /verbosity:minimal
-      - name: Stage shader files and verify VR profile
-        run: python tools/vegas_shaders.py stage vs companion
       - uses: actions/checkout@v4
         with:
           repository: KhronosGroup/OpenXR-SDK
@@ -63,13 +29,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $loader = Get-ChildItem xr-build -Recurse -Filter openxr_loader.dll | Select-Object -First 1
           if (!$loader) { throw "Missing OpenXR loader" }
-          New-Item -ItemType Directory -Force companion/fnvvr
-          Copy-Item $loader.FullName companion/fnvvr/openxr_loader.dll
-          Copy-Item include/openxr/LICENSE companion/fnvvr/LICENSE-OpenXR.txt
+          New-Item -ItemType Directory -Force loader/fnvvr
+          Copy-Item $loader.FullName loader/fnvvr/openxr_loader.dll
+          Copy-Item include/openxr/LICENSE loader/fnvvr/LICENSE-OpenXR.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: VegasShaders-Data
-          path: companion/
+          name: OpenXR-Win32
+          path: loader/
           if-no-files-found: error
 
   release:
@@ -99,8 +65,6 @@ jobs:
           base=https://raw.githubusercontent.com/ValveSoftware/openvr/v2.5.1
           curl -fsSL --retry 3 "$base/bin/win32/openvr_api.dll" -o dist/openvr_api.dll
           curl -fsSL --retry 3 "$base/LICENSE" -o dist/fnvvr/LICENSE-OpenVR.txt
-          # Let the plugin share only its sun atlas. Keep per-eye lighting.
-          printf 'd3d9.vrShareShadows = False\nd3d9.vrGpuTimings = True\n' >> dist/dxvk.conf
           for dll in dist/*.dll; do
             file "$dll" | grep 'PE32 .*Intel 80386'
           done
@@ -113,7 +77,7 @@ jobs:
         run: meson test -C build.32 --print-errorlogs
 
   package:
-    needs: [release, shaders]
+    needs: [release, openxr]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -122,15 +86,12 @@ jobs:
           path: dist
       - uses: actions/download-artifact@v4
         with:
-          name: VegasShaders-Data
+          name: OpenXR-Win32
           path: dist
       - name: Verify Win32 package
         run: |
           cd dist
-          file Data/NVSE/Plugins/VegasShaders.dll | grep 'PE32 .*Intel 80386'
-          test -s Data/NVSE/Plugins/VegasShaders.materials.txt
-          test -s Data/NVSE/Plugins/VegasShaders.toml
-          test -s Data/Shaders/VegasShaders/Shaders/DeferredSun.hlsl
+          test ! -e Data
           file fnvvr/openxr_loader.dll | grep 'PE32 .*Intel 80386'
           objdump -p fnvvr/openxr_loader.dll > "$RUNNER_TEMP/xr-exports.txt"
           grep -w xrGetInstanceProcAddr "$RUNNER_TEMP/xr-exports.txt"
@@ -158,21 +119,15 @@ jobs:
         with:
           name: FNVVR-Win32-Release
           path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: VegasShaders-FNVVR-source
-          path: companion-src
-      - name: Publish verified OpenXR package and source
+      - name: Publish verified OpenXR package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cp RELEASE_NOTES_RU.md dist/
           cp LICENSE dist/LICENSE-FNVVR.txt
-          cp companion-src/COPYING.txt dist/LICENSE-VegasShaders.txt
           (cd dist && zip -qr ../FNVVR-OpenXR-Win32.zip .)
-          (cd companion-src && zip -qr ../VegasShaders-FNVVR-source.zip .)
           gh release create fnvvr-vr-1.0.2 --target "$GITHUB_SHA" \
-            --title "FNVVR 1.0.2 — OpenXR и VDXR" \
+            --title "FNVVR 1.0.2 — OpenXR, штатная графика и тени NPC" \
             --notes-file RELEASE_NOTES_RU.md \
-            FNVVR-OpenXR-Win32.zip VegasShaders-FNVVR-source.zip
+            FNVVR-OpenXR-Win32.zip

@@ -475,8 +475,7 @@ namespace dxvk {
 
     renderer->m_gameTimer = VrGameTimer::install(timer);
 
-    renderer->m_renderPasses = VrRenderPasses::install(passes,
-      [self] (VrGameCameraPose& pose, VrGameFrustum& frustum) { return self->sharedPassView(pose, frustum); });
+    renderer->m_renderPasses = VrRenderPasses::install(passes);
 
     if (!renderer->m_renderPasses)
       Logger::info("VR: The world render's passes were not found, they are drawn for each eye and not timed");
@@ -2562,18 +2561,6 @@ namespace dxvk {
       m_controls.adjustCamera(pose);
 
     pose = vrComputeEyeCameraPose(pose,
-      vrComputeEyeInReference(m_reference, m_headPose), VrGameUnitsPerMetre);
-    frustum = vrComputeGameFrustum(m_cullingFov);
-    return true;
-  }
-
-
-  bool VrStereoRenderer::sharedPassView(VrGameCameraPose& pose, VrGameFrustum& frustum) {
-    // The head on the eyes' base camera, with the view of both eyes
-    if (!m_hasReference || !m_hasHeadPose || !m_hasCullingFov)
-      return false;
-
-    pose = vrComputeEyeCameraPose(m_gameCameraPose,
       vrComputeEyeInReference(m_reference, m_headPose), VrGameUnitsPerMetre);
     frustum = vrComputeGameFrustum(m_cullingFov);
     return true;

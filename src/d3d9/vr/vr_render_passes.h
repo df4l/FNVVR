@@ -16,12 +16,8 @@ namespace dxvk {
 
   /**
    * \brief How the game's render passes are drawn per eye
-   *
-   * Set by \c d3d9.vrShareShadows and \c d3d9.vrHandsDepthTest.
    */
   struct VrRenderPassConfig {
-    /// Shadow maps are drawn for the left eye only and reused by the right
-    bool shareShadows = true;
     /// The hands and the weapon are hidden by the world in front of them
     bool handsDepthTest = true;
     /// Side in pixels of the square the scope's view is drawn in
@@ -40,18 +36,7 @@ namespace dxvk {
   };
 
   /**
-   * \brief Times the game's render passes per eye and shares some of them
-   *
-   * The game draws a whole frame per eye (see VrStereoRenderer), so every
-   * pass of its world render runs twice, including the ones that do not
-   * depend on the eye (findings/render.md, "Passes drawn per eye"):
-   *
-   * - the actors' shadow maps are drawn from the lights; the eye only
-   *   decides which shadows are kept, so they are drawn once, for the left
-   *   eye, with the world camera moved to the head and widened to the view
-   *   of both eyes, and the right eye uses the same maps;
-   * - water reflections are not shared: the water shader reads them at the
-   *   pixel's position on the eye's screen, so each eye needs its own.
+   * \brief Times the game's render passes separately for each eye.
    *
    * What the passes after the left eye's must not do again (time steps,
    * work that does not depend on the view) is VrRepeatedPasses's.
@@ -72,13 +57,6 @@ namespace dxvk {
 
   public:
 
-    /**
-     * \brief Gives the view the shared passes are drawn for
-     *
-     * Returns \c false to keep the left eye's camera.
-     */
-    using ViewFn = std::function<bool (VrGameCameraPose& pose, VrGameFrustum& frustum)>;
-
     static constexpr uint32_t NoEye = ~0u;
 
     ~VrRenderPasses();
@@ -87,7 +65,7 @@ namespace dxvk {
      * \brief Redirects the world render's calls
      * \returns \c nullptr if the executable is not the supported version
      */
-    static std::unique_ptr<VrRenderPasses> install(const VrRenderPassConfig& config, ViewFn view);
+    static std::unique_ptr<VrRenderPasses> install(const VrRenderPassConfig& config);
 
     /**
      * \brief Starts drawing an eye
@@ -178,11 +156,9 @@ namespace dxvk {
 
   private:
 
-    VrRenderPasses(const VrRenderPassConfig& config, ViewFn view);
+    VrRenderPasses(const VrRenderPassConfig& config);
 
     VrRenderPassConfig m_config;
-    ViewFn             m_view;
-    VrGameCamera       m_camera;
     VrRenderProfile    m_profile;
     VrRenderProfile::EyePasses m_lastFrame = { };
 
@@ -203,15 +179,8 @@ namespace dxvk {
     bool     m_inWorld             = false;
     bool     m_scissorFound        = false;
 
-    uint32_t m_stereoPair = 0;
-    bool     m_shadowsDrawnForLeft = false;
-    uint32_t m_shadowsReused       = 0;
-
     template<typename Fn>
     uintptr_t runPass(VrRenderPass pass, Fn&& fn);
-
-    template<typename Fn>
-    uintptr_t runShadows(Fn&& fn);
 
     template<typename Fn>
     uintptr_t runScene(Fn&& fn);
@@ -219,8 +188,6 @@ namespace dxvk {
     void beginWorld();
 
     void endWorld();
-
-    bool sharesShadows() const;
 
     void logWindow();
 

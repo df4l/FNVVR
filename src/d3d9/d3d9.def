@@ -1,6 +1,5 @@
 LIBRARY D3D9.DLL
 EXPORTS
-  FNVVR_D3D9_Runtime_v1
   Direct3DShaderValidatorCreate9 @24
 
   PSGPError @25

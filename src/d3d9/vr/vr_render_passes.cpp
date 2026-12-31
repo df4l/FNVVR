@@ -1,4 +1,3 @@
-#include <windows.h>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -49,49 +48,12 @@ namespace dxvk {
       return false;
     }
 
-    // The update passes also step the render threads' stages, which only
-    // take effect with multithreaded rendering. Skipping a pass then would
-    // leave the other thread waiting for those stages.
-    bool multiThreadedRendering() {
-      return *reinterpret_cast<const uint8_t*>(VrGame::MultiThreadedRendering) != 0;
-    }
-
-    template<typename T>
-    T read(uintptr_t address) {
-      return *reinterpret_cast<const T*>(address);
-    }
-
-    // Shadow lights of the world scene, far above iActorShadowCount
-    constexpr uint32_t MaxShadowLights = 256;
-
-    // Each shadow light keeps its shadow box's planes in the clip space of
-    // the eye that first drew shadowed geometry; drawing the shadow maps is
-    // what makes the next eye compute them again. When the right eye skips
-    // that pass, the flag is cleared here instead, or the right eye would
-    // cut its shadows with the left eye's planes.
-    void forgetShadowClipPlanes() {
-      auto node = read<uintptr_t>(VrGame::ShadowSceneNodes);
-
-      if (!node)
-        return;
-
-      auto item = read<uintptr_t>(node + VrGame::ShadowSceneNodeShadowLightsOffset);
-
-      for (uint32_t i = 0; item && i < MaxShadowLights; i++) {
-        auto light = read<uintptr_t>(item + VrGame::ShadowListItemLightOffset);
-
-        if (light)
-          *reinterpret_cast<uint8_t*>(light + VrGame::ShadowLightClipPlanesReadyOffset) = 0;
-
-        item = read<uintptr_t>(item + VrGame::ShadowListItemNextOffset);
-      }
-    }
 
   }
 
 
-  VrRenderPasses::VrRenderPasses(const VrRenderPassConfig& config, ViewFn view)
-  : m_config(config), m_view(std::move(view)), m_profile(WindowFrames) { }
+  VrRenderPasses::VrRenderPasses(const VrRenderPassConfig& config)
+  : m_config(config), m_profile(WindowFrames) { }
 
 
   VrRenderPasses::~VrRenderPasses() {
@@ -100,16 +62,16 @@ namespace dxvk {
   }
 
 
-  std::unique_ptr<VrRenderPasses> VrRenderPasses::install(const VrRenderPassConfig& config, ViewFn view) {
-    if (g_renderPasses || !VrGameMemory::readable(VrGame::MultiThreadedRendering, 1))
+  std::unique_ptr<VrRenderPasses> VrRenderPasses::install(const VrRenderPassConfig& config) {
+    if (g_renderPasses)
       return nullptr;
 
     VrRenderPassConfig used = config;
 
     redirect(VrGame::WaterPassCallSite, VrGame::DrawWorldUpdateWater,
       reinterpret_cast<const void*>(&VrRenderPasses::waterHook), "water reflection");
-    used.shareShadows = redirect(VrGame::ShadowPassCallSite, VrGame::DrawWorldShadows,
-      reinterpret_cast<const void*>(&VrRenderPasses::shadowsHook), "shadow map") && used.shareShadows;
+    redirect(VrGame::ShadowPassCallSite, VrGame::DrawWorldShadows,
+      reinterpret_cast<const void*>(&VrRenderPasses::shadowsHook), "shadow map");
 
     redirect(VrGame::ScenePassCallSite, VrGame::DrawWorldDrawScene,
       reinterpret_cast<const void*>(&VrRenderPasses::sceneHook), "scene");
@@ -129,10 +91,7 @@ namespace dxvk {
         : "VR: The depth clear of the first-person render was not found, the hands are drawn over the world");
     }
 
-    if (used.shareShadows)
-      Logger::info("VR: Shadow maps are drawn once per frame for both eyes");
-
-    std::unique_ptr<VrRenderPasses> passes(new VrRenderPasses(used, std::move(view)));
+    std::unique_ptr<VrRenderPasses> passes(new VrRenderPasses(used));
     passes->m_scissorFound = VrGameMemory::callsTo(VrGame::EnableScissorCallSite, VrGame::EnableFullScreenScissor)
                           && VrGameMemory::callsTo(VrGame::DisableScissorCallSite, VrGame::DisableFullScreenScissor);
     g_renderPasses = passes.get();
@@ -149,12 +108,6 @@ namespace dxvk {
 
     if (m_cpuSampler)
       m_phaseBeforeEye = m_cpuSampler->setPhase(vrCpuEyePhase(eye, VrRenderPass::Eye));
-
-    if (eye == 0) {
-      if (++m_stereoPair == 0)
-        ++m_stereoPair;
-      m_shadowsDrawnForLeft = false;
-    }
   }
 
 
@@ -183,7 +136,6 @@ namespace dxvk {
     if (full) {
       logWindow();
       m_profile.reset();
-      m_shadowsReused = 0;
     }
   }
 
@@ -215,61 +167,6 @@ namespace dxvk {
 
     m_profile.add(eye, pass,
       std::chrono::duration<double, std::milli>(high_resolution_clock::now() - start).count());
-    return result;
-  }
-
-
-  template<typename Fn>
-  uintptr_t VrRenderPasses::runShadows(Fn&& fn) {
-    // The companion needs its per-eye light setup even when the sun
-    // atlas can be reused. Never skip its entire second pass.
-    using StereoPass = void (__cdecl*)(uint32_t, uint32_t);
-    static const auto stereo = []() -> StereoPass {
-      auto module = GetModuleHandleW(L"VegasShaders.dll");
-      if (!module)
-        return nullptr;
-      auto entry = reinterpret_cast<StereoPass>(GetProcAddress(module, "FnvvrSunPassV1"));
-      if (entry)
-        Logger::info("VR: Vegas Shaders stereo sun pass available");
-      return entry;
-    }();
-    if (stereo && m_eye != NoEye && !multiThreadedRendering()) {
-      stereo(m_stereoPair, m_eye);
-      auto result = runPass(VrRenderPass::Shadows, std::forward<Fn>(fn));
-      stereo(0, 0);
-      return result;
-    }
-    if (m_eye == NoEye || !sharesShadows())
-      return runPass(VrRenderPass::Shadows, std::forward<Fn>(fn));
-
-    // The right eye keeps the maps drawn for the left eye
-    if (m_eye == 1 && m_shadowsDrawnForLeft) {
-      forgetShadowClipPlanes();
-      m_shadowsReused += 1;
-      return 0;
-    }
-
-    // Shadows are kept or dropped by what the camera sees: the left eye
-    // draws them for the view of both eyes
-    VrGameCameraState saved;
-    VrGameCameraPose pose;
-    VrGameFrustum frustum;
-
-    bool moved = m_camera.acquire() && m_view && m_view(pose, frustum);
-
-    if (moved) {
-      saved = m_camera.save();
-      m_camera.apply(pose, frustum);
-    }
-
-    uintptr_t result = runPass(VrRenderPass::Shadows, std::forward<Fn>(fn));
-
-    if (moved)
-      m_camera.restore(saved);
-
-    if (m_eye == 0)
-      m_shadowsDrawnForLeft = true;
-
     return result;
   }
 
@@ -312,11 +209,6 @@ namespace dxvk {
   }
 
 
-  bool VrRenderPasses::sharesShadows() const {
-    return m_config.shareShadows && !multiThreadedRendering();
-  }
-
-
   void VrRenderPasses::logWindow() {
     auto times = [this] (VrRenderPass pass) {
       return str::format(
@@ -331,8 +223,7 @@ namespace dxvk {
       ", scene ", times(VrRenderPass::Scene),
       ", first person ", times(VrRenderPass::FirstPerson),
       ", image space ", times(VrRenderPass::ImageSpace),
-      ", rest of the eye ", fixed(m_profile.otherMs(0)), " | ", fixed(m_profile.otherMs(1)),
-      ". Shadow maps reused by the right eye in ", m_shadowsReused, " frames"));
+      ", rest of the eye ", fixed(m_profile.otherMs(0)), " | ", fixed(m_profile.otherMs(1))));
   }
 
 
@@ -353,7 +244,7 @@ namespace dxvk {
     if (!g_renderPasses)
       return original(main, nullptr);
 
-    return g_renderPasses->runShadows(
+    return g_renderPasses->runPass(VrRenderPass::Shadows,
       [&] { return original(main, nullptr); });
   }
 
