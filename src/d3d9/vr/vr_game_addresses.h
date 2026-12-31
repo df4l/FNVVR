@@ -1051,6 +1051,7 @@ namespace dxvk {
     constexpr uintptr_t IsRenderedMenuOnTop        = 0x00707B30;
     constexpr uintptr_t GetMenuTile                = 0x00A09030;
     constexpr uint32_t  MessageMenuId              = 0x3E9;
+    constexpr uint32_t  DialogMenuId               = 1009;
     constexpr uint32_t  QuantityMenuId             = 0x3F8;
     constexpr uint32_t  ComputersMenuId            = 0x423;
 

@@ -111,6 +111,18 @@ namespace dxvk {
   }
 
 
+  bool vrRouteMenuX(VrActionState& actions, bool laser, bool& laserHeld) {
+    // A held laser click must not become an offer when barter opens.
+    laserHeld = actions.isPressed(VrAction::MenuAlternate) && (laser || laserHeld);
+    if (!laserHeld)
+      return false;
+    actions.setPressed(VrAction::MenuAlternate, false);
+    if (laser)
+      actions.setPressed(VrAction::MenuLeftTrigger, true);
+    return laser;
+  }
+
+
   VrPadState vrComputePadState(
     const VrActionState&        actions,
           VrInputContext        context,

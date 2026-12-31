@@ -53,6 +53,9 @@ namespace dxvk {
      */
     static bool companionWheelShown();
 
+    static bool dialogueOnTop();
+    static const VrPointerState& current();
+
     /**
      * \brief Sets the pointer's state for the next game frame
      *

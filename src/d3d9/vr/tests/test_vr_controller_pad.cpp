@@ -292,3 +292,23 @@ TEST_CASE(loot_list_scrolls_with_the_stick_of_its_hand) {
   vrApplyLootListScroll(pad, actions, VrHand::Right);
   CHECK(pad.buttons == 0);
 }
+
+
+TEST_CASE(barter_gets_fresh_x_even_with_dialogue_underneath) {
+  bool held = false;
+  VrActionState actions;
+  actions.setPressed(VrAction::MenuAlternate, true);
+  CHECK(vrRouteMenuX(actions, true, held));
+  CHECK(actions.isPressed(VrAction::MenuLeftTrigger));
+  CHECK(!actions.isPressed(VrAction::MenuAlternate));
+
+  for (bool down : {true, false, true}) {
+    actions = VrActionState();
+    actions.setPressed(VrAction::MenuAlternate, down);
+    bool fresh = down && !held;
+    CHECK(!vrRouteMenuX(actions, false, held));
+    auto pad = vrComputePadState(actions, VrInputContext::Menu, nullptr);
+    CHECK(pad.buttons == (fresh ? VrGamepadButton::X : 0));
+    CHECK(!pad.leftTrigger);
+  }
+}

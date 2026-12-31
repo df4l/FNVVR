@@ -163,15 +163,9 @@ namespace dxvk {
     bool menu = m_context == VrInputContext::Menu;
     bool leftTrigger  = actions.isPressed(VrAction::MenuLeftTrigger);
     bool rightTrigger = actions.isPressed(VrAction::MenuRightTrigger);
-    bool xClicks = menu && (m_dialogueShown || m_companionWheelShown)
-      && actions.isPressed(VrAction::MenuAlternate);
+    bool xClicks = vrRouteMenuX(actions, menu && (m_dialogueShown || m_companionWheelShown), m_laserXHeld);
     bool aClicks = menu && m_companionWheelShown
       && actions.isPressed(VrAction::MenuSelect);
-
-    if (xClicks) {
-      actions.setPressed(VrAction::MenuAlternate,   false);
-      actions.setPressed(VrAction::MenuLeftTrigger, true);
-    }
 
     if (aClicks) {
       actions.setPressed(VrAction::MenuSelect,       false);
@@ -205,7 +199,7 @@ namespace dxvk {
     if (minigame && m_minigamePad.decidesTarget)
       overTarget = !panel || m_minigamePad.overTarget;
 
-    VrPointerState pointer = updatePointer(input, actions, panel, surface, padUsed, overTarget, dt);
+    VrPointerState pointer = updatePointer(input, actions, panel, surface, padUsed, overTarget, dt, menu && m_dialogueShown);
     m_pointerSurfaceState = pointer.surface;
 
     // The right index finger is the mouse on the Pip-Boy's screen, where no
@@ -298,8 +292,10 @@ namespace dxvk {
     const VrPanelPlacement*     surface,
           bool                  padUsed,
           bool                  overTarget,
-          float                 dt) {
+          float                 dt,
+          bool                  dialogue) {
     VrPointerInput pointerInput;
+    pointerInput.dialogue = dialogue;
     pointerInput.controllers = input.controllers;
     pointerInput.dt          = dt;
     pointerInput.panel       = panel;

@@ -63,6 +63,31 @@ namespace dxvk {
 
     VrStereoRenderer* g_stereoRenderer = nullptr;
 
+    // Mark both hits on the shared menu texture, in panel coordinates.
+    // No additional OpenXR layers or eye-specific cursor offsets.
+    void drawDialoguePointers(IDirect3DDevice9* device, IDirect3DSurface9* target) {
+      const auto& hits = VrMenuCursor::current().dialogueHits;
+      if (!hits[0].hit && !hits[1].hit) return;
+      D3DSURFACE_DESC desc = {};
+      if (FAILED(target->GetDesc(&desc))) return;
+      const LONG w = LONG(desc.Width), h = LONG(desc.Height);
+      const LONG radius = std::max(3L, h / 180);
+      for (uint32_t i = 0; i < VrHandCount; ++i) {
+        if (!hits[i].hit) continue;
+        const LONG x = LONG(hits[i].uv.x * float(w));
+        const LONG y = LONG(hits[i].uv.y * float(h));
+        auto box = [&](LONG r, D3DCOLOR color) {
+          RECT rect = { std::max(0L, x-r), std::max(0L, y-r),
+                        std::min(w, x+r+1), std::min(h, y+r+1) };
+          device->ColorFill(target, &rect, color);
+        };
+        box(radius + 1, 0xff101010);
+        box(radius, i == uint32_t(VrHand::Left) ? 0xff58deff : 0xffffce64);
+        box(radius / 2, 0xff101010);
+        box(radius / 4, 0xffffffff);
+      }
+    }
+
     // HUD groups shown on the panel in front of the head
     constexpr uintptr_t HeadHudGroups[] = {
       VrGame::HudMessages, VrGame::HudQuestReminder, VrGame::HudSubtitles,
@@ -1113,7 +1138,7 @@ namespace dxvk {
         terminal = m_textFieldKeyboard->placement();
     }
 
-    m_controls.setDialogueShown(stereo && m_dialogueSpeaker);
+    m_controls.setDialogueShown(stereo && state == VrGameStateKind::Menu && VrMenuCursor::dialogueOnTop());
     m_controls.setCompanionWheelShown(stereo && VrMenuCursor::companionWheelShown());
     m_controls.setTerminalPanel(terminal);
 
@@ -2905,6 +2930,9 @@ namespace dxvk {
     // Stretched back to square pixels, see VrInterfaceShape
     if (kept && drawSurface != layerSurface)
       kept = SUCCEEDED(m_device->StretchRect(drawSurface.ptr(), nullptr, layerSurface.ptr(), nullptr, D3DTEXF_LINEAR));
+    if (kept && layer == InterfaceLayer::Menu)
+      drawDialoguePointers(m_device, layerSurface.ptr());
+
     // Menus are shown even if the HUD could not be hidden: the game hides
     // most of it while a menu is open
     bool rendered = kept && (m_hudIsolated || layer == InterfaceLayer::Menu);

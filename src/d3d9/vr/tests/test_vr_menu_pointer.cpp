@@ -300,3 +300,86 @@ TEST_CASE(a_surface_can_leave_the_triggers_to_the_gamepad) {
   CHECK(state.cursorActive);
   CHECK(state.triggersTaken);
 }
+
+
+TEST_CASE(dialogue_accepts_single_frame_taps_from_either_visible_hand) {
+  VrMenuPointer pointer;
+  auto panel = makePanel();
+  auto in = frame(panel, pointingAt(-0.5f, 1.5f), pointingAt(0.5f, 1.5f));
+  in.dialogue = true;
+  in.overTarget = false; // Previous mouse position was over empty space.
+  auto hover = pointer.update(in);
+  CHECK(hover.dialogueHits[0].hit && hover.dialogueHits[1].hit);
+  for (unsigned hand : {0u, 1u}) {
+    float x = hand ? 0.75f : 0.25f;
+    in.triggers[hand] = true;
+    auto aim = pointer.update(in);
+    CHECK(aim.cursorActive && aim.triggersTaken && !aim.button);
+    CHECK_NEAR(aim.cursor.x, x, 1e-4);
+    in.triggers[hand] = false;
+    auto down = pointer.update(in);
+    CHECK(down.button);
+    CHECK_NEAR(down.cursor.x, x, 1e-4);
+    auto up = pointer.update(in);
+    CHECK(up.cursorActive && !up.button);
+    CHECK_NEAR(up.cursor.x, x, 1e-4);
+  }
+}
+
+
+TEST_CASE(dialogue_second_trigger_and_hand_motion_cannot_steal_a_reply) {
+  VrMenuPointer pointer;
+  auto panel = makePanel();
+  auto in = frame(panel, pointingAt(-0.5f, 1.5f), pointingAt(0.5f, 1.5f));
+  in.dialogue = true;
+  in.triggers[0] = true;
+  pointer.update(in);
+  in.controllers[0] = pointingAt(-0.5f, 1.8f);
+  in.triggers[1] = true;
+  CHECK(pointer.update(in).button);
+  in.triggers[0] = false;
+  auto up = pointer.update(in);
+  CHECK(!up.button);
+  CHECK_NEAR(up.cursor.x, 0.25f, 1e-4);
+  CHECK_NEAR(up.cursor.y, 0.5f, 1e-4);
+  CHECK(!pointer.update(in).button);
+}
+
+
+TEST_CASE(dialogue_cancels_on_tracking_loss_or_menu_change) {
+  auto panel = makePanel();
+  for (bool lost : {false, true}) {
+    VrMenuPointer pointer;
+    auto in = frame(panel, pointingAt(-0.5f, 1.5f), pointingAt(0.5f, 1.5f));
+    in.dialogue = true;
+    in.triggers[0] = true;
+    pointer.update(in);
+    CHECK(pointer.update(in).button);
+    in.dialogue = lost;
+    in.controllers[0].isActive = !lost;
+    in.triggers[0] = false;
+    auto cancel = pointer.update(in);
+    CHECK(!cancel.cursorActive && !cancel.button);
+    CHECK(!cancel.dialogueHits[0].hit);
+    CHECK(!pointer.update(in).button);
+  }
+}
+
+
+TEST_CASE(simultaneous_dialogue_triggers_send_one_click) {
+  VrMenuPointer pointer;
+  auto panel = makePanel();
+  auto in = frame(panel, pointingAt(-0.5f, 1.5f), pointingAt(0.5f, 1.5f));
+  in.dialogue = true;
+  in.triggers = { true, true };
+  auto aim = pointer.update(in);
+  CHECK(!aim.button);
+  in.triggers = {};
+  auto down = pointer.update(in);
+  CHECK(down.button);
+  auto up = pointer.update(in);
+  CHECK(!up.button);
+  CHECK_NEAR(aim.cursor.x, down.cursor.x, 1e-4);
+  CHECK_NEAR(up.cursor.x, down.cursor.x, 1e-4);
+  CHECK(!pointer.update(in).button);
+}

@@ -58,10 +58,19 @@ namespace dxvk {
       m_triggers[i] = input.triggers[i];
     }
 
-    // A press selects the hand, as long as it points at the panel
-    for (uint32_t i = 0; i < VrHandCount; i++) {
-      if (pressed[i] && (hits[i].hit || surfaceHits[i].hit))
-        m_hand = VrHand(i);
+    // One game mouse. Do not let a second press steal a pending release.
+    bool dialogue = input.dialogue && input.panel;
+    if (dialogue) {
+      state.dialogueHits = hits;
+      m_padTriggers = {};
+    }
+    bool pending = m_click != Click::Idle;
+    bool cancelled = pending && (!dialogue || input.padUsed || !hits[uint32_t(m_hand)].hit);
+    if (!pending) {
+      for (uint32_t i = 0; i < VrHandCount; i++) {
+        if (pressed[i] && (hits[i].hit || surfaceHits[i].hit))
+          m_hand = VrHand(i);
+      }
     }
 
     uint32_t other = 1u - uint32_t(m_hand);
@@ -80,13 +89,13 @@ namespace dxvk {
     for (uint32_t i = 0; i < VrHandCount; i++) {
       if (!input.triggers[i])
         m_padTriggers[i] = false;
-      else if (pressed[i] && hits[i].hit && !input.overTarget)
+      else if (pressed[i] && hits[i].hit && !input.dialogue && !input.overTarget)
         m_padTriggers[i] = true;
 
       padTrigger |= m_padTriggers[i];
     }
 
-    if (!hit.hit) {
+    if (!hit.hit || cancelled) {
       m_cursorActive = false;
       m_hasAnchor    = false;
     } else if (input.padUsed || padTrigger) {
@@ -115,12 +124,30 @@ namespace dxvk {
       state.surface.hand    = m_hand;
     }
 
+    if (cancelled)
+      m_click = Click::Idle;
+
     state.cursorActive  = m_cursorActive;
-    state.triggersTaken = m_cursorActive || (state.surface.hit && !input.surfaceKeepsTriggers);
+    state.triggersTaken = cancelled || m_cursorActive || (state.surface.hit && !input.surfaceKeepsTriggers);
 
     if (m_cursorActive) {
       state.cursor = hit.uv;
-      state.button = input.triggers[uint32_t(m_hand)];
+      const uint32_t owner = uint32_t(m_hand);
+      state.button = input.triggers[owner];
+      if (dialogue) {
+        // The interface picks the tile at the last mouse position and
+        // selects on release. Aim for one poll, then send down and up at
+        // the captured point, even when the trigger was tapped briefly.
+        if (!pending && pressed[owner]) {
+          m_pressPoint = hit.uv;
+          m_click = Click::Aim;
+        }
+        state.button = pending && (m_click == Click::Aim || input.triggers[owner]);
+        if (pending) {
+          state.cursor = m_pressPoint;
+          m_click = state.button ? Click::Down : Click::Idle;
+        }
+      }
       state.wheel  = updateWheel(input.wheel, input.dt);
     } else {
       m_wheelTimer = 0.0f;

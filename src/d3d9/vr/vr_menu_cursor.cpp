@@ -175,6 +175,19 @@ namespace dxvk {
   }
 
 
+  bool VrMenuCursor::dialogueOnTop() {
+    using TopFn = bool (__cdecl*)(uint32_t);
+    static const bool found = VrGameMemory::matches(VrGame::IsTopMenu,
+      VrGame::IsTopMenuPrologue, sizeof(VrGame::IsTopMenuPrologue));
+    return g_installed && found && reinterpret_cast<TopFn>(VrGame::IsTopMenu)(VrGame::DialogMenuId);
+  }
+
+
+  const VrPointerState& VrMenuCursor::current() {
+    return g_state;
+  }
+
+
   void VrMenuCursor::update(const VrPointerState& state) {
     g_state = state;
   }

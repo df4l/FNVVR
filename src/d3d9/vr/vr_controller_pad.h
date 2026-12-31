@@ -6,6 +6,9 @@
 
 namespace dxvk {
 
+  // Only a foreground dialogue or companion wheel consumes X as a laser.
+  bool vrRouteMenuX(VrActionState& actions, bool laser, bool& laserHeld);
+
   /**
    * \brief Gamepad state reported to the game, as in XINPUT_GAMEPAD
    */

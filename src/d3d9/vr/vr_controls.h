@@ -405,7 +405,8 @@ namespace dxvk {
       const VrPanelPlacement*     surface,
             bool                  padUsed,
             bool                  overTarget,
-            float                 dt);
+            float                 dt,
+            bool                  dialogue = false);
 
     IVRBackend&                 m_backend;
     std::unique_ptr<VrHeadLook> m_headLook;
@@ -435,6 +436,7 @@ namespace dxvk {
     VrPointerSurfaceState       m_pointerSurfaceState;
     bool                        m_hotKeyWheelShown = false;
     bool                        m_dialogueShown = false;
+    bool                        m_laserXHeld = false;
     bool                        m_loggedDialogueTurn = false;
     bool                        m_companionWheelShown = false;
     bool                        m_menuBack = false;
