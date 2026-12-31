@@ -147,7 +147,7 @@ jobs:
           cp RELEASE_NOTES_RU.md dist/
           cp LICENSE dist/LICENSE-FNVVR.txt
           (cd dist && zip -qr ../FNVVR-OpenXR-Win32.zip .)
-          gh release create fnvvr-vr-1.0.4 --target "$GITHUB_SHA" \
-            --title "FNVVR 1.0.4 — оптика и контактное затенение в VR" \
+          gh release create fnvvr-vr-1.0.5 --target "$GITHUB_SHA" \
+            --title "FNVVR 1.0.5 — геометрическое затенение в VR" \
             --notes-file RELEASE_NOTES_RU.md \
             FNVVR-OpenXR-Win32.zip
