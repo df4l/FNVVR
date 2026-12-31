@@ -32,6 +32,24 @@ jobs:
           New-Item -ItemType Directory -Force loader/fnvvr
           Copy-Item $loader.FullName loader/fnvvr/openxr_loader.dll
           Copy-Item include/openxr/LICENSE loader/fnvvr/LICENSE-OpenXR.txt
+      - name: Compile VR horizon AO for Direct3D 9
+        shell: pwsh
+        run: |
+          $bin = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $fxc = Get-ChildItem "$bin\*\x64\fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$fxc) { throw "Windows SDK fxc.exe missing" }
+          $source = "src/d3d9/vr/shaders/vr_hbao.hlsl"
+          foreach ($tier in 'low','medium','high') {
+            $dirs = @{ low=4; medium=6; high=8 }[$tier]
+            $steps = @{ low=3; medium=4; high=6 }[$tier]
+            & $fxc.FullName /nologo /O3 /T ps_3_0 /E Horizon /D "DIRECTIONS=$dirs" /D "STEPS=$steps" /Fo "loader/fnvvr/hbao_$tier.cso" $source
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($name in 'filter','composite') {
+            $entry = @{ filter='BilateralPS'; composite='CompositePS' }[$name]
+            & $fxc.FullName /nologo /O3 /T ps_3_0 /E $entry /Fo "loader/fnvvr/hbao_$name.cso" $source
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: OpenXR-Win32
@@ -92,6 +110,9 @@ jobs:
         run: |
           cd dist
           test ! -e Data
+          for name in low medium high filter composite; do
+            test -s "fnvvr/hbao_$name.cso"
+          done
           file fnvvr/openxr_loader.dll | grep 'PE32 .*Intel 80386'
           objdump -p fnvvr/openxr_loader.dll > "$RUNNER_TEMP/xr-exports.txt"
           grep -w xrGetInstanceProcAddr "$RUNNER_TEMP/xr-exports.txt"

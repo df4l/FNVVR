@@ -118,7 +118,9 @@ namespace dxvk {
      * its image space pass, or when the eye ends without one. The scope's
      * view, drawn outside the eyes, does not count.
      */
-    void setWorldCallbacks(std::function<void(uint32_t)> begin, std::function<void()> end) {
+    void setWorldCallbacks(std::function<void(uint32_t)> begin, std::function<void()> end,
+                           std::function<void()> afterScene) {
+      m_afterScene = std::move(afterScene);
       m_beginWorld = std::move(begin);
       m_endWorld   = std::move(end);
     }
@@ -176,6 +178,7 @@ namespace dxvk {
     std::function<void()> m_beforeFirstPerson;
     std::function<void(uint32_t)> m_beginWorld;
     std::function<void()> m_endWorld;
+    std::function<void()> m_afterScene;
     bool     m_inWorld             = false;
     bool     m_scissorFound        = false;
 

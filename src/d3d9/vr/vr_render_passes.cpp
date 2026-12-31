@@ -261,6 +261,10 @@ namespace dxvk {
     uintptr_t result = g_renderPasses->runScene(
       [&] { return original(main, nullptr, a, b, c, d); });
 
+    // Before the weapon, minigames and HUD can replace the world's depth.
+    if (g_renderPasses->m_eye != NoEye && g_renderPasses->m_afterScene)
+      g_renderPasses->m_afterScene();
+
     // The second argument is the game's bRenderHands, a bool. Without it,
     // the first-person pass does not run.
     if (!(b & 0xFF) && g_renderPasses->m_beforeFirstPerson)

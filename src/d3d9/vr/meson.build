@@ -157,6 +157,7 @@ vr_dxvk_src = files([
   'vr_pipboy_touch_game.cpp',
   'vr_game_resolution.cpp',
   'vr_game_settings.cpp',
+  'vr_hbao.cpp',
   'vr_text_files.cpp',
   'vr_tutorials.cpp',
   'vr_game_timer.cpp',

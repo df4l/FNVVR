@@ -502,6 +502,7 @@ namespace dxvk {
       renderer->m_foveation = VrFoveation::create(device, passes.foveationZones);
       renderer->m_foveationTestGaze = passes.foveationTestGaze;
 
+      renderer->m_hbao = std::make_unique<VrHbao>(device);
       renderer->m_renderPasses->setWorldCallbacks(
         [self] (uint32_t eye) {
           if (self->m_foveation)
@@ -516,6 +517,16 @@ namespace dxvk {
 
           if (self->m_occlusion)
             self->m_occlusion->endWorld();
+        },
+        [self] {
+          if (!self->m_hbao->enabled() || !self->m_eyeView || self->m_screenPass || self->m_scopeCamera)
+            return;
+
+          if (self->m_foveation)
+            self->m_foveation->suspendRates();
+          self->m_hbao->draw(self->m_renderCamera.save());
+          if (self->m_foveation)
+            self->m_foveation->resumeRates(self->m_eye);
         });
     }
 

@@ -1,0 +1,191 @@
+#include "../d3d9_device.h"
+#include "vr_hbao.h"
+#include "vr_game_depth.h"
+#include "vr_game_space.h"
+#include "vr_module_path.h"
+#include "../../util/log/log.h"
+#include "../../util/util_string.h"
+
+#include <shlobj.h>
+#include <cmath>
+#include <vector>
+
+namespace dxvk {
+  namespace {
+    constexpr D3DFORMAT Intz = D3DFORMAT(MAKEFOURCC('I','N','T','Z'));
+
+    UINT shadowSize() {
+      wchar_t docs[MAX_PATH] = {};
+      if (FAILED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs)))
+        return 1024;
+      std::wstring dir = std::wstring(docs) + L"\\My Games\\FalloutNV\\";
+      auto read = [&dir](LPCWSTR key, int fallback) {
+        int base = GetPrivateProfileIntW(L"Display", key, fallback, (dir + L"Fallout.ini").c_str());
+        return GetPrivateProfileIntW(L"Display", key, base, (dir + L"FalloutPrefs.ini").c_str());
+      };
+      if (!read(L"bDrawShadows", 1))
+        return 0;
+      UINT edge = read(L"iShadowMapResolution", 1024);
+      return edge >= 128 && edge <= 2048 ? edge : 1024;
+    }
+
+    bool loadShader(IDirect3DDevice9* device, const wchar_t* name, IDirect3DPixelShader9** out) {
+      auto root = vrModuleDirectory();
+      if (root.empty()) return false;
+      auto path = root + L"fnvvr\\hbao_" + name + L".cso";
+      HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+      if (file == INVALID_HANDLE_VALUE) return false;
+      DWORD bytes = GetFileSize(file, nullptr), count = 0;
+      std::vector<DWORD> code(bytes <= 65536 && bytes % 4 == 0 ? bytes / 4 : 0);
+      bool ok = code.size() >= 2 && ReadFile(file, code.data(), bytes, &count, nullptr) && count == bytes;
+      CloseHandle(file);
+      return ok && code.front() == D3DPS_VERSION(3,0) && code.back() == 0xffff
+          && SUCCEEDED(device->CreatePixelShader(code.data(), out));
+    }
+  }
+
+  VrHbao::VrHbao(IDirect3DDevice9* device)
+  : m_device(device), m_size(shadowSize()) {
+    if (!m_size) {
+      Logger::info("VR: HBAO disabled by launcher shadows");
+      return;
+    }
+    const wchar_t* tier = m_size <= 512 ? L"low" : m_size <= 1024 ? L"medium" : L"high";
+    if (!loadShader(device, tier, &m_horizon) || !loadShader(device, L"filter", &m_filter)
+     || !loadShader(device, L"composite", &m_composite)) {
+      Logger::warn("VR: HBAO disabled, could not load fnvvr/hbao_*.cso");
+      m_size = 0;
+    }
+  }
+
+  bool VrHbao::prepare(const D3DSURFACE_DESC& depth) {
+    if (m_depth && depth.Width == m_width && depth.Height == m_height) return true;
+    m_depth = nullptr;
+    if (FAILED(m_device->CreateTexture(depth.Width, depth.Height, 1, D3DUSAGE_DEPTHSTENCIL,
+          Intz, D3DPOOL_DEFAULT, &m_depth, nullptr))) return false;
+    for (unsigned i = 0; i < 2; ++i) {
+      if (!m_ao[i] && (FAILED(m_device->CreateTexture(m_size, m_size, 1, D3DUSAGE_RENDERTARGET,
+            D3DFMT_G16R16F, D3DPOOL_DEFAULT, &m_ao[i], nullptr))
+       || FAILED(m_ao[i]->GetSurfaceLevel(0, &m_surface[i])))) return false;
+    }
+    m_width = depth.Width;
+    m_height = depth.Height;
+    Logger::info(str::format("VR: HBAO per eye ", m_size, "x", m_size, ", world depth ", m_width, "x", m_height));
+    return true;
+  }
+
+  bool VrHbao::pass(IDirect3DSurface9* target, IDirect3DTexture9* input,
+      IDirect3DPixelShader9* shader, UINT width, UINT height) {
+    struct Vertex { float x,y,z,w,u,v; };
+    const float r = float(width)-0.5f, b = float(height)-0.5f;
+    const Vertex quad[] = {
+      {-0.5f,-0.5f,0,1,0,0}, {r,-0.5f,0,1,1,0},
+      {-0.5f,b,0,1,0,1}, {r,b,0,1,1,1}
+    };
+    D3DVIEWPORT9 vp = {0,0,width,height,0,1};
+    return SUCCEEDED(m_device->SetTexture(1, nullptr))
+        && SUCCEEDED(m_device->SetRenderTarget(0, target))
+        && SUCCEEDED(m_device->SetViewport(&vp))
+        && SUCCEEDED(m_device->SetTexture(1, input))
+        && SUCCEEDED(m_device->SetPixelShader(shader))
+        && SUCCEEDED(m_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex)));
+  }
+
+  void VrHbao::draw(const VrGameCameraState& camera) {
+    if (!m_size) return;
+    Com<IDirect3DSurface9> rt[4], ds;
+    D3DSURFACE_DESC color = {}, depth = {};
+    D3DVIEWPORT9 vp = {};
+    if (FAILED(m_device->GetRenderTarget(0, &rt[0])) || !rt[0] || FAILED(rt[0]->GetDesc(&color))
+     || FAILED(m_device->GetDepthStencilSurface(&ds)) || !ds || FAILED(ds->GetDesc(&depth))
+     || FAILED(m_device->GetViewport(&vp)) || vp.X || vp.Y || vp.Width != color.Width || vp.Height != color.Height
+     || depth.Width != color.Width || depth.Height != color.Height
+     || (depth.Format != D3DFMT_D24S8 && depth.Format != D3DFMT_D24X8 && depth.Format != Intz)) {
+      if (!m_warned) Logger::warn("VR: HBAO skipped, incompatible world target or depth");
+      m_warned = true;
+      return;
+    }
+    const float* f = camera.frustum;
+    if (!(f[1] > f[0] && f[2] > f[3] && f[4] > 0 && f[5] > f[4])) return;
+    const bool reversed = vrGameDepthReversed();
+    float a = f[5] / (f[5] - f[4]), b = -a * f[4];
+    if (reversed) { a = 1.0f - a; b = -b; }
+    D3DMATRIX matrix = {};
+    if (SUCCEEDED(m_device->GetTransform(D3DTS_PROJECTION, &matrix))
+     && matrix._34 == 1 && matrix._44 == 0 && (reversed ? matrix._43 > 0 : matrix._43 < 0)) {
+      a = matrix._33;
+      b = matrix._43;
+    }
+    if (!prepare(depth) || (!m_state && FAILED(m_device->CreateStateBlock(D3DSBT_ALL, &m_state)))
+     || FAILED(m_state->Capture())) {
+      Logger::warn("VR: HBAO disabled, cannot allocate targets or capture state");
+      m_size = 0;
+      return;
+    }
+    for (DWORD i = 1; i < 4; ++i) m_device->GetRenderTarget(i, &rt[i]);
+    auto render = [&]() {
+      // Use this device's own depth copy/resolve, including for MSAA. Do not
+      // advertise RESZ to the game or change vendor detection.
+      if (FAILED(m_device->SetTexture(0, m_depth.ptr()))) return false;
+      auto device = static_cast<D3D9DeviceEx*>(m_device);
+      {
+        auto lock = device->LockDevice();
+        device->ResolveZ();
+      }
+      if (FAILED(m_device->SetDepthStencilSurface(nullptr))) return false;
+      for (DWORD i = 1; i < 4; ++i)
+        if (rt[i]) m_device->SetRenderTarget(i, nullptr);
+      m_device->SetVertexShader(nullptr);
+      m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+      m_device->SetStreamSourceFreq(0, 1);
+      m_device->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+      m_device->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+      for (auto state : {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_STENCILENABLE, D3DRS_ALPHATESTENABLE,
+           D3DRS_SCISSORTESTENABLE, D3DRS_FOGENABLE, D3DRS_LIGHTING, D3DRS_CLIPPLANEENABLE,
+           D3DRS_SRGBWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_SEPARATEALPHABLENDENABLE})
+        m_device->SetRenderState(state, FALSE);
+      m_device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+      m_device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+      m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xffffffffu);
+      m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+      for (DWORD i = 0; i < 2; ++i) {
+        m_device->SetSamplerState(i, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        m_device->SetSamplerState(i, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        m_device->SetSamplerState(i, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        m_device->SetSamplerState(i, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        m_device->SetSamplerState(i, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        m_device->SetSamplerState(i, D3DSAMP_MAXMIPLEVEL, 0);
+        m_device->SetSamplerState(i, D3DSAMP_SRGBTEXTURE, FALSE);
+      }
+      float step = 1.0f / float(m_size);
+      const float constants[] = {
+        f[0], f[2], f[1]-f[0], f[3]-f[2],
+        a, b, vrGameDepthClear(), VrGameUnitsPerMetre * 0.6f,
+        1.0f/float(m_width), 1.0f/float(m_height), step, step
+      };
+      if (FAILED(m_device->SetPixelShaderConstantF(0, constants, 3))
+       || !pass(m_surface[0].ptr(), nullptr, m_horizon.ptr(), m_size, m_size)) return false;
+      for (unsigned i = 0; i < 2; ++i) {
+        float axis[] = {i ? 0.0f : step, i ? step : 0.0f, 0, 0};
+        if (FAILED(m_device->SetPixelShaderConstantF(3, axis, 1))
+         || !pass(m_surface[1-i].ptr(), m_ao[i].ptr(), m_filter.ptr(), m_size, m_size)) return false;
+      }
+      // Multiply RGB in place. Keep the game's HDR alpha untouched.
+      m_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+      m_device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+      m_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
+      m_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+      return pass(rt[0].ptr(), m_ao[0].ptr(), m_composite.ptr(), m_width, m_height);
+    };
+    bool drawn = render();
+    m_device->SetTexture(0, nullptr);
+    m_device->SetTexture(1, nullptr);
+    for (DWORD i = 0; i < 4; ++i) if (rt[i]) m_device->SetRenderTarget(i, rt[i].ptr());
+    m_device->SetDepthStencilSurface(ds.ptr());
+    if (FAILED(m_state->Apply()) || !drawn) {
+      Logger::warn("VR: HBAO disabled after failed draw or state restore");
+      m_size = 0;
+    }
+  }
+}

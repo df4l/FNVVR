@@ -42,6 +42,7 @@
 #include "vr_minigames.h"
 #include "vr_manual_reload.h"
 #include "vr_foveation.h"
+#include "vr_hbao.h"
 #include "vr_frame_submitter.h"
 #include "vr_occlusion_culling.h"
 #include "vr_part_highlight.h"
@@ -642,6 +643,7 @@ namespace dxvk {
     // Counts the waits for the runtime: the frame the next cycle belongs to
     uint64_t m_frameId = 0;
     double   m_spikeLogPeriodMs = 0.0;
+    std::unique_ptr<VrHbao> m_hbao;
     std::unique_ptr<VrRenderPasses> m_renderPasses;
 
     // The world passes after the left eye's (right eye, scope lens) do not
