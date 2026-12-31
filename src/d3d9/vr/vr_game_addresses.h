@@ -496,6 +496,19 @@ namespace dxvk {
     constexpr uintptr_t RendererViewProj          = 0xA00;
     constexpr uintptr_t RendererPosAdjust         = 0x011F474C;
 
+    // 1.4.0.525 NiTriBasedGeomData layouts. The two concrete vtables
+    // distinguish indexed faces from strips before their tail is read.
+    constexpr uintptr_t TriShapeDataVtable     = 0x0109DAC4;
+    constexpr uintptr_t TriStripsDataVtable    = 0x0109D8AC;
+    constexpr uintptr_t GeometryAlphaProperty  = 0x9C;
+    constexpr uintptr_t AlphaPropertyFlags     = 0x18;
+    constexpr uintptr_t GeometryTriangleCount  = 0x40;
+    constexpr uintptr_t ShapeIndexCount        = 0x44;
+    constexpr uintptr_t ShapeIndexData         = 0x48;
+    constexpr uintptr_t StripCount             = 0x44;
+    constexpr uintptr_t StripLengths           = 0x48;
+    constexpr uintptr_t StripIndexData         = 0x4C;
+
     /** NiGeometryData: vertex count (u16) and model-space positions (NiPoint3) */
     constexpr uintptr_t GeometryDataVertexCount   = 0x08;
     constexpr uintptr_t GeometryDataVertices      = 0x20;

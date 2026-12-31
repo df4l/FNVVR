@@ -69,6 +69,7 @@ vr_src = files([
   'vr_block_heap.cpp',
   'vr_foveation_map.cpp',
   'vr_occlusion_rules.cpp',
+  'vr_ao_grid.cpp',
   'vr_kf_reader.cpp',
   'vr_consumable_animation.cpp',
   'vr_consumable_gesture.cpp',
@@ -158,6 +159,7 @@ vr_dxvk_src = files([
   'vr_game_resolution.cpp',
   'vr_game_settings.cpp',
   'vr_hbao.cpp',
+  'vr_ao_scene.cpp',
   'vr_text_files.cpp',
   'vr_tutorials.cpp',
   'vr_game_timer.cpp',
@@ -264,6 +266,7 @@ if add_languages('cpp', native: true, required: false)
     'tests/test_vr_block_heap.cpp',
     'tests/test_vr_foveation.cpp',
     'tests/test_vr_occlusion.cpp',
+    'tests/test_vr_ao_grid.cpp',
     'tests/test_vr_consumables.cpp',
   ])
 

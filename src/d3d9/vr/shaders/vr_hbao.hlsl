@@ -2,13 +2,18 @@
 sampler2D sceneZ : register(s0);
 sampler2D field : register(s1);
 float4 ray : register(c0);       // left, top, right-left, bottom-top
-float4 projection : register(c1); // depth = x + y / z, clear value, radius
+float4 projection : register(c1); // depth = x + y / z, clear value, cell pitch
 float4 pixel : register(c2);     // reciprocal eye size and AO size
+sampler3D occupancy : register(s2);
+float4 eyeCell : register(c4); // camera in grid cells, reciprocal side
+float4 worldX : register(c5);
+float4 worldY : register(c6);
+float4 worldZ : register(c7);
 float4 axis : register(c3);      // bilateral filter direction in UV
 
 #ifndef DIRECTIONS
 #define DIRECTIONS 6
-#define STEPS 4
+
 #endif
 
 float depthAt(float2 uv) {
@@ -28,75 +33,49 @@ float3 tangentAt(float2 uv, float3 p, float2 delta) {
     return dot(a,a) < dot(b,b) ? a : b;
 }
 
-float4 Horizon(float2 coord : TEXCOORD0) : COLOR0 {
+float3 toWorld(float3 v) {
+    return float3(dot(worldX.xyz,v),dot(worldY.xyz,v),dot(worldZ.xyz,v));
+}
+
+// The depth buffer identifies the receiver only. All blockers, including
+// geometry beyond the eye frustum, come from the same world volume.
+float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     float2 uv = (floor(coord / pixel.xy) + 0.5) * pixel.xy;
     float3 p = positionAt(uv);
-    float radius = projection.w;
-    float2 reach = radius / (p.z * abs(ray.zw));
-    [branch] if (p.z >= 3200.0 || reach.x < pixel.x)
-        return float4(1, p.z, 0, 1);
-
-    float3 dx = tangentAt(uv, p, float2(pixel.x,0));
-    float3 dy = tangentAt(uv, p, float2(0,pixel.y));
-    float3 n = cross(dx,dy);
-    float3 v = normalize(-p);
-    float n2 = dot(n,n);
-    [branch] if (n2 < 1e-14) return float4(1,p.z,0,1);
-    n *= rsqrt(n2);
-    if (dot(n,v) < 0) n = -n;
-
-    // A one-pixel silhouette has no reliable surface normal.
-    float footprint = p.z * max(abs(ray.z)*pixel.x, abs(ray.w)*pixel.y);
-    float limit = max(4.0*footprint, radius*0.12);
-    [branch] if (max(dot(dx,dx),dot(dy,dy)) > limit*limit)
+    float3 cell = eyeCell.xyz + toWorld(p) / projection.w;
+    float3 edge = min(cell, rcp(eyeCell.w) - cell);
+    float margin = min(edge.x,min(edge.y,edge.z));
+    [branch] if (margin <= 6.0 || p.z >= 60000.0)
         return float4(1,p.z,0,1);
 
-    // Interleave directions and radial steps across the filter footprint.
-    // No frame counter, previous eye texture or history buffer.
-    float2 cell = floor(coord / pixel.zw);
-    float rotation = frac(dot(cell, float2(0.25, 0.5625)));
-    float jitter = frac(dot(cell, float2(0.6875, 0.25)));
-    float invRadius2 = 1.0 / (radius*radius);
-    float occlusion = 0;
-    [loop] for (int i = 0; i < DIRECTIONS; ++i) {
-        float phi = (i + rotation) * (6.28318530718 / DIRECTIONS);
-        float2 dir = float2(cos(phi), sin(phi));
-        float3 lateral = float3(dir,0);
-        lateral = normalize(lateral - v * dot(v,lateral));
-        // Elevation of the tangent in this view-ray slice, expressed as sine.
-        float slope = dot(n,lateral);
-        float nv = max(dot(n,v), 0.001);
-        float horizon = -slope * rsqrt(nv*nv + slope*slope);
-        horizon = min(1.0, horizon + 0.055);
-        float2 stride = dir * float2(1,-1) * reach;
-        stride *= min(1.0, 0.06 / max(reach.x,reach.y));
-        [loop] for (int j = 1; j <= STEPS; ++j) {
-            float t = (float(j) - 0.85*jitter) / STEPS;
-            float2 q = uv + stride * (t * (0.4 + 0.6*t));
-            if (any(q < 0) || any(q >= 1)) break;
-            q = (floor(q / pixel.xy) + 0.5) * pixel.xy;
-            float3 d = positionAt(q) - p;
-            float d2 = dot(d,d);
-            // Only a new horizon can hide additional solid angle. A distant
-            // object beyond the radius must never block a subsequent sample.
-            if (d2 > 1e-6 && d2 < radius*radius) {
-                float invD = rsqrt(d2);
-                float elevation = dot(d,v) * invD;
-                // Snapping a ray to depth texels changes its actual azimuth.
-                // Reject coplanar samples even on a steeply tilted wall.
-                float facing = saturate((dot(n,d)*invD - 0.045) * 8.0);
-                float falloff = saturate(1.0 - d2 * invRadius2);
-                float rise = max(elevation - horizon, 0) * facing;
-                occlusion += rise * falloff * falloff;
-                horizon += rise;
-            }
-        }
+    float3 dx = tangentAt(uv,p,float2(pixel.x,0));
+    float3 dy = tangentAt(uv,p,float2(0,pixel.y));
+    float3 n = cross(dx,dy);
+    float n2 = dot(n,n);
+    [branch] if (n2 < 1e-14 || max(dot(dx,dx),dot(dy,dy)) > 1.0)
+        return float4(1,p.z,0,1);
+    n = toWorld(n * ((dot(n,p)>0 ? -1.0 : 1.0) * rsqrt(n2)));
+
+    // A fixed world-space hemisphere keeps the directions independent
+    // of headset rotation. Offset from the receiver to avoid self-shadow.
+    float3 helper = abs(n.z)<0.95 ? float3(0,0,1) : float3(1,0,0);
+    float3 u = normalize(cross(helper,n));
+    float3 v = cross(n,u);
+    float occ = 0;
+    [unroll] for (int i=0; i<DIRECTIONS; ++i) {
+        float phi = (i+0.25)*(6.28318530718/DIRECTIONS);
+        float3 across = cos(phi)*u + sin(phi)*v;
+        float3 a = cell + n*1.65 + across*1.5;
+        float3 b = cell + n*2.35 + across*2.75;
+        float3 c = cell + n*3.00 + across*4.0;
+        float first = tex3Dlod(occupancy,float4(a*eyeCell.w,0)).r;
+        float second = tex3Dlod(occupancy,float4(b*eyeCell.w,0)).r;
+        float third = tex3Dlod(occupancy,float4(c*eyeCell.w,0)).r;
+        occ += max(first,max(0.7*second,0.42*third));
     }
-    float fade = (1.0 - smoothstep(2200.0, 3200.0, p.z))
-               * smoothstep(1.0, 4.0, radius / footprint);
-    // Forward lighting is already present. Preserve the direct light floor.
-    float obscurance = min(0.32, (0.85 / DIRECTIONS) * occlusion);
-    return float4(1.0 - fade * obscurance, p.z, 0, 1);
+    float fade = smoothstep(6.0,18.0,margin);
+    float visibility = 1.0 - fade * min(0.30, occ * (0.65/DIRECTIONS));
+    return float4(visibility,p.z,0,1);
 }
 
 float compatible(float z, float other) {

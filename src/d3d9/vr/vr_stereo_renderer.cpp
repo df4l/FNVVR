@@ -528,9 +528,9 @@ namespace dxvk {
       renderer->m_foveationTestGaze = passes.foveationTestGaze;
 
       if (VrRenderPasses::ensureOpaqueHook())
-        renderer->m_hbao = std::make_unique<VrHbao>(device);
+        renderer->m_worldAo = std::make_unique<VrWorldAo>(device);
       else
-        Logger::warn("VR: HBAO disabled, no opaque world pass");
+        Logger::warn("VR: world AO disabled, no opaque world pass");
       renderer->m_renderPasses->setWorldCallbacks(
         [self] (uint32_t eye) {
           if (self->m_foveation)
@@ -547,13 +547,13 @@ namespace dxvk {
             self->m_occlusion->endWorld();
         },
         [self] (void* camera) {
-          if (!self->m_hbao || !self->m_hbao->enabled() || !self->m_eyeView || self->m_screenPass
+          if (!self->m_worldAo || !self->m_worldAo->enabled() || !self->m_eyeView || self->m_screenPass
            || self->m_scopeCamera || !self->m_renderCamera.isCamera(camera))
             return false;
 
           if (self->m_foveation)
             self->m_foveation->suspendRates();
-          self->m_hbao->draw(camera);
+          self->m_worldAo->draw(camera);
           if (self->m_foveation)
             self->m_foveation->resumeRates(self->m_eye);
           return true;
@@ -937,6 +937,9 @@ namespace dxvk {
     uint32_t scopeGpu = gpuBegin(VrGpuSection::part(VrGpuFramePart::Scope));
     renderScope(state, main, views);
     gpuEnd(scopeGpu);
+
+    if (m_worldAo && m_worldAo->enabled())
+      m_worldAo->beginFrame(m_gameCameraPose.position);
 
     m_minigameDrawn = { };
 

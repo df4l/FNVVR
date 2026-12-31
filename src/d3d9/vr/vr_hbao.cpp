@@ -9,6 +9,8 @@
 
 #include <shlobj.h>
 #include <vector>
+#include <cstring>
+#include <cmath>
 
 namespace dxvk {
   namespace {
@@ -32,7 +34,7 @@ namespace dxvk {
     bool loadShader(IDirect3DDevice9* device, const wchar_t* name, IDirect3DPixelShader9** out) {
       auto root = vrModuleDirectory();
       if (root.empty()) return false;
-      auto path = root + L"fnvvr\\hbao_" + name + L".cso";
+      auto path = root + L"fnvvr\\worldao_" + name + L".cso";
       HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
       if (file == INVALID_HANDLE_VALUE) return false;
@@ -45,21 +47,21 @@ namespace dxvk {
     }
   }
 
-  VrHbao::VrHbao(IDirect3DDevice9* device)
+  VrWorldAo::VrWorldAo(IDirect3DDevice9* device)
   : m_device(device), m_size(shadowSize()) {
     if (!m_size) {
-      Logger::info("VR: HBAO disabled by launcher shadows");
+      Logger::info("VR: world AO disabled by launcher shadows");
       return;
     }
     const wchar_t* tier = m_size <= 512 ? L"low" : m_size <= 1024 ? L"medium" : L"high";
-    if (!loadShader(device, tier, &m_horizon) || !loadShader(device, L"filter", &m_filter)
+    if (!loadShader(device, tier, &m_geometry) || !loadShader(device, L"filter", &m_filter)
      || !loadShader(device, L"composite", &m_composite)) {
-      Logger::warn("VR: HBAO disabled, could not load fnvvr/hbao_*.cso");
+      Logger::warn("VR: world AO disabled, could not load fnvvr/worldao_*.cso");
       m_size = 0;
     }
   }
 
-  bool VrHbao::prepare(const D3DSURFACE_DESC& depth) {
+  bool VrWorldAo::prepare(const D3DSURFACE_DESC& depth) {
     if (m_depth && depth.Width == m_width && depth.Height == m_height) return true;
     m_depth = nullptr;
     if (FAILED(m_device->CreateTexture(depth.Width, depth.Height, 1, D3DUSAGE_DEPTHSTENCIL,
@@ -71,11 +73,11 @@ namespace dxvk {
     }
     m_width = depth.Width;
     m_height = depth.Height;
-    Logger::info(str::format("VR: HBAO per eye ", m_size, "x", m_size, ", world depth ", m_width, "x", m_height));
+    Logger::info(str::format("VR: world AO per eye ", m_size, "x", m_size, ", world depth ", m_width, "x", m_height));
     return true;
   }
 
-  bool VrHbao::pass(IDirect3DSurface9* target, IDirect3DTexture9* input,
+  bool VrWorldAo::pass(IDirect3DSurface9* target, IDirect3DTexture9* input,
       IDirect3DPixelShader9* shader, UINT width, UINT height) {
     struct Vertex { float x,y,z,w,u,v; };
     const float r = float(width)-0.5f, b = float(height)-0.5f;
@@ -92,15 +94,42 @@ namespace dxvk {
         && SUCCEEDED(m_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex)));
   }
 
-  void VrHbao::draw(void* camera) {
+  void VrWorldAo::beginFrame(VrVector3 centre) {
+    m_ready = false;
     if (!m_size) return;
+    if (!std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z)) return;
+    m_scene.update(centre, m_size);
+    const auto& grid = m_scene.grid;
+    UINT n = grid.side;
+    D3DLOCKED_BOX box = {};
+    if ((!m_volume && FAILED(m_device->CreateVolumeTexture(n,n,n,1,D3DUSAGE_DYNAMIC,
+          D3DFMT_L8,D3DPOOL_DEFAULT,&m_volume,nullptr)))
+     || FAILED(m_volume->LockBox(0,&box,nullptr,D3DLOCK_DISCARD))) {
+      Logger::warn("VR: world AO disabled, no writable density volume");
+      m_size = 0;
+      return;
+    }
+    if (box.RowPitch == int(n) && box.SlicePitch == int(n*n)) {
+      std::memcpy(box.pBits, grid.density.data(), grid.density.size());
+    } else {
+      for (UINT z=0;z<n;++z)
+        for (UINT y=0;y<n;++y)
+          std::memcpy(static_cast<uint8_t*>(box.pBits)+z*box.SlicePitch+y*box.RowPitch,
+            grid.density.data()+(z*n+y)*n,n);
+    }
+    m_ready = SUCCEEDED(m_volume->UnlockBox(0));
+  }
+
+
+  void VrWorldAo::draw(void* camera) {
+    if (!m_size || !m_ready) return;
     Com<IDirect3DSurface9> rt[4], ds;
     D3DSURFACE_DESC color = {}, depth = {};
     if (FAILED(m_device->GetRenderTarget(0, &rt[0])) || !rt[0] || FAILED(rt[0]->GetDesc(&color))
      || FAILED(m_device->GetDepthStencilSurface(&ds)) || !ds || FAILED(ds->GetDesc(&depth))
      || depth.Width != color.Width || depth.Height != color.Height
      || (depth.Format != D3DFMT_D24S8 && depth.Format != D3DFMT_D24X8 && depth.Format != Intz)) {
-      if (!m_warned) Logger::warn("VR: HBAO skipped, incompatible world target or depth");
+      if (!m_warned) Logger::warn("VR: world AO skipped, incompatible world target or depth");
       m_warned = true;
       return;
     }
@@ -112,13 +141,13 @@ namespace dxvk {
     if (!renderer || !camera || !VrOcclusionCulling::readView(m_device, renderer, camera, view)
      || view.x || view.y || view.width != color.Width || view.height != color.Height
      || !view.depthProjection(vrGameDepthReversed(), projection)) {
-      if (!m_warned) Logger::warn("VR: HBAO skipped, opaque camera or projection mismatch");
+      if (!m_warned) Logger::warn("VR: world AO skipped, opaque camera or projection mismatch");
       m_warned = true;
       return;
     }
     if (!prepare(depth) || (!m_state && FAILED(m_device->CreateStateBlock(D3DSBT_ALL, &m_state)))
      || FAILED(m_state->Capture())) {
-      Logger::warn("VR: HBAO disabled, cannot allocate targets or capture state");
+      Logger::warn("VR: world AO disabled, cannot allocate targets or capture state");
       m_size = 0;
       return;
     }
@@ -157,14 +186,32 @@ namespace dxvk {
         m_device->SetSamplerState(i, D3DSAMP_MAXMIPLEVEL, 0);
         m_device->SetSamplerState(i, D3DSAMP_SRGBTEXTURE, FALSE);
       }
+      const auto& grid = m_scene.grid;
+      const auto eye = grid.local(*reinterpret_cast<const VrVector3*>(
+          uintptr_t(camera) + VrGame::ObjectWorldTranslation));
       float step = 1.0f / float(m_size);
+      const auto& v = view.view;
       const float constants[] = {
         projection.left, projection.top, projection.width, projection.height,
-        projection.offset, projection.scale, vrGameDepthClear(), VrGameUnitsPerMetre * 0.22f,
-        1.0f/float(m_width), 1.0f/float(m_height), step, step
+        projection.offset, projection.scale, vrGameDepthClear(), grid.pitch,
+        1.0f/float(m_width), 1.0f/float(m_height), step, step,
+        0,0,0,0,
+        eye.x,eye.y,eye.z,1.f/grid.side,
+        v[0],v[1],v[2],0,
+        v[4],v[5],v[6],0,
+        v[8],v[9],v[10],0
       };
-      if (FAILED(m_device->SetPixelShaderConstantF(0, constants, 3))
-       || !pass(m_surface[0].ptr(), nullptr, m_horizon.ptr(), m_size, m_size)) return false;
+      for (auto address : {D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_ADDRESSW})
+        m_device->SetSamplerState(2,address,D3DTADDRESS_CLAMP);
+      m_device->SetSamplerState(2,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);
+      m_device->SetSamplerState(2,D3DSAMP_MAGFILTER,D3DTEXF_LINEAR);
+      m_device->SetSamplerState(2,D3DSAMP_MIPFILTER,D3DTEXF_NONE);
+      m_device->SetSamplerState(2,D3DSAMP_SRGBTEXTURE,FALSE);
+      m_device->SetSamplerState(2,D3DSAMP_MAXMIPLEVEL,0);
+      if (FAILED(m_device->SetTexture(2, m_volume.ptr()))
+       || FAILED(m_device->SetPixelShaderConstantF(0, constants, 8))
+       || !pass(m_surface[0].ptr(), nullptr, m_geometry.ptr(), m_size, m_size)) return false;
+      m_device->SetTexture(2, nullptr);
       for (unsigned i = 0; i < 2; ++i) {
         float axis[] = {i ? 0.0f : step, i ? step : 0.0f, 0, 0};
         if (FAILED(m_device->SetPixelShaderConstantF(3, axis, 1))
@@ -183,7 +230,7 @@ namespace dxvk {
     for (DWORD i = 0; i < 4; ++i) if (rt[i]) m_device->SetRenderTarget(i, rt[i].ptr());
     m_device->SetDepthStencilSurface(ds.ptr());
     if (FAILED(m_state->Apply()) || !drawn) {
-      Logger::warn("VR: HBAO disabled after failed draw or state restore");
+      Logger::warn("VR: world AO disabled after failed draw or state restore");
       m_size = 0;
     }
   }

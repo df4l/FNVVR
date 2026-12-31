@@ -1,0 +1,140 @@
+#include "test.h"
+#include "../vr_ao_grid.h"
+#include <algorithm>
+#include <cmath>
+
+using namespace dxvk;
+
+namespace {
+  uint8_t sample(const VrAoGrid& g, VrVector3 p) {
+    auto t=g.local(p);
+    return g.density[int(t.x)+g.side*(int(t.y)+g.side*int(t.z))];
+  }
+}
+
+TEST_CASE(world_ao_shared_grid_stays_fixed_for_both_eyes) {
+  VrAoGrid g;
+  for (int resolution : {512,1024,2048}) {
+    CHECK(g.begin({-2,0,0},resolution));
+    auto p=g.local({18,9,4});
+    CHECK(!g.begin({2,0,0},resolution));
+    auto q=g.local({18,9,4});
+    CHECK(p.x==q.x && p.y==q.y && p.z==q.z);
+    CHECK(g.begin({100,0,0},resolution));
+    float delta=g.local({18,9,4}).x-p.x;
+    CHECK_NEAR(delta,std::round(delta),0.0001f);
+  }
+}
+
+TEST_CASE(world_ao_static_wall_preserves_open_door) {
+  VrAoGrid g;
+  g.begin({},1024);
+  VrAoGrid::Cells mesh;
+  for (float x : {-90.f,30.f}) {
+    g.triangle({x,0,-60},{x+60,0,-60},{x,0,60},mesh);
+    g.triangle({x+60,0,-60},{x+60,0,60},{x,0,60},mesh);
+  }
+  g.stamp(mesh);
+  CHECK(sample(g,{-55,0,0})==255);
+  CHECK(sample(g,{55,0,0})==255);
+  CHECK(sample(g,{0,0,0})==0);
+  CHECK(sample(g,{55,20,0})==0);
+  g.begin({},1024);
+  CHECK(sample(g,{55,0,0})==0);
+  g.stamp(mesh);
+  CHECK(sample(g,{55,0,0})==255);
+}
+
+TEST_CASE(world_ao_bone_motion_leaves_no_history) {
+  VrAoGrid g;
+  g.begin({},1024);
+  g.sphere({2,2,2},6);
+  CHECK(sample(g,{2,2,2})==255);
+  g.begin({},1024);
+  g.sphere({32,2,2},6);
+  CHECK(sample(g,{2,2,2})==0);
+  CHECK(sample(g,{32,2,2})==255);
+}
+
+TEST_CASE(world_ao_rejects_degenerate_and_out_of_range_faces) {
+  VrAoGrid g;
+  g.begin({},2048);
+  VrAoGrid::Cells cells;
+  g.triangle({},{},{},cells);
+  g.triangle({500,1,1},{500,5,6},{500,6,6},cells);
+  g.triangle({NAN,0,0},{4,5,6},{6,5,4},cells);
+  CHECK(cells.empty());
+  g.triangle({-500,-500,0},{500,-500,0},{0,500,0},cells);
+  g.stamp(cells);
+  CHECK(sample(g,{0,0,0})==255);
+  CHECK(sample(g,{0,0,10})==0);
+}
+
+TEST_CASE(world_ao_rebases_static_mesh_without_a_duplicate) {
+  VrAoGrid g;
+  g.begin({},1024);
+  VrAoGrid::Cells mesh;
+  g.triangle({-12,-12,0},{12,-12,0},{0,16,0},mesh);
+  auto origin=g.origin;
+  g.begin({65,-32,0},1024);
+  g.rebase(mesh,origin);
+  g.stamp(mesh);
+  CHECK(sample(g,{0,0,0})==255);
+  CHECK(sample(g,{65,-32,0})==0);
+  origin=g.origin;
+  g.begin({-1000,0,0},1024);
+  g.rebase(mesh,origin);
+  CHECK(mesh.empty());
+}
+
+// CPU reference for a floor receiver. The view and its frustum are not
+// inputs: a nearby wall still occludes after it leaves the eye's viewport.
+TEST_CASE(world_ao_contact_without_projected_silhouettes) {
+  VrAoGrid g;
+  for (int quality : {512,1024,2048}) {
+    g.begin({},quality);
+    int dirs=quality==512?4:quality==1024?6:8;
+    auto density = [&](float x,float y,float z) {
+      auto cell=g.local({x,y,z});
+      float sum=0;
+      for (int i=0;i<8;i++) {
+        auto tap=[&](float a,int mask) {return int(std::floor(a-.5f)) + int((i&mask)!=0);};
+        int a=tap(cell.x,1),b=tap(cell.y,2),c=tap(cell.z,4);
+        auto weight=[](float p,int k){return 1.f-std::abs(p-k-.5f);};
+        sum+=weight(cell.x,a)*weight(cell.y,b)*weight(cell.z,c)
+            *g.density[a+g.side*(b+g.side*c)]/255.f;
+      }
+      return sum;
+    };
+    auto occlusion=[&](float x) {
+      float sum=0;
+      for (int i=0;i<dirs;++i) {
+        float a=(i+.25f)*6.28318530718f/dirs;
+        float u=std::cos(a)*g.pitch, v=std::sin(a)*g.pitch;
+        sum+=std::max({density(x+1.5f*u,1.5f*v,1.65f*g.pitch),
+          .7f*density(x+2.75f*u,2.75f*v,2.35f*g.pitch),
+          .42f*density(x+4.f*u,4.f*v,3.f*g.pitch)});
+      }
+      return .65f*sum/dirs;
+    };
+    VrAoGrid::Cells mesh;
+    g.triangle({-120,-120,0},{120,-120,0},{0,120,0},mesh);
+    g.stamp(mesh);
+    CHECK_NEAR(occlusion(-6),0.f,.001f);
+    mesh.clear();
+    g.triangle({0,-90,0},{0,90,0},{0,0,90},mesh);
+    g.stamp(mesh);
+    CHECK(occlusion(-g.pitch)>.02f);
+    CHECK_NEAR(occlusion(-45),0.f,.001f);
+  }
+}
+
+TEST_CASE(world_ao_links_adjacent_bones_only) {
+  VrAoGrid g;
+  g.begin({},1024);
+  g.limb({-10,2,2},{14,2,2},4);
+  CHECK(sample(g,{2,2,2})==255);
+  g.begin({},1024);
+  g.limb({-80,2,2},{84,2,2},4);
+  CHECK(sample(g,{2,2,2})==0);
+}
