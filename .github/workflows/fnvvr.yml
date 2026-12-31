@@ -148,7 +148,7 @@ jobs:
           cp RELEASE_NOTES_RU.md dist/
           cp LICENSE dist/LICENSE-FNVVR.txt
           (cd dist && zip -qr ../FNVVR-OpenXR-Win32.zip .)
-          gh release create fnvvr-vr-1.0.2 --target "$GITHUB_SHA" \
-            --title "FNVVR 1.0.2 — OpenXR, штатная графика и тени NPC" \
+          gh release create fnvvr-vr-1.0.3 --target "$GITHUB_SHA" \
+            --title "FNVVR 1.0.3 — HBAO для VR, два курсора и исправление торговли" \
             --notes-file RELEASE_NOTES_RU.md \
             FNVVR-OpenXR-Win32.zip
