@@ -527,7 +527,10 @@ namespace dxvk {
       renderer->m_foveation = VrFoveation::create(device, passes.foveationZones);
       renderer->m_foveationTestGaze = passes.foveationTestGaze;
 
-      renderer->m_hbao = std::make_unique<VrHbao>(device);
+      if (VrRenderPasses::ensureOpaqueHook())
+        renderer->m_hbao = std::make_unique<VrHbao>(device);
+      else
+        Logger::warn("VR: HBAO disabled, no opaque world pass");
       renderer->m_renderPasses->setWorldCallbacks(
         [self] (uint32_t eye) {
           if (self->m_foveation)
@@ -543,15 +546,17 @@ namespace dxvk {
           if (self->m_occlusion)
             self->m_occlusion->endWorld();
         },
-        [self] {
-          if (!self->m_hbao->enabled() || !self->m_eyeView || self->m_screenPass || self->m_scopeCamera)
-            return;
+        [self] (void* camera) {
+          if (!self->m_hbao || !self->m_hbao->enabled() || !self->m_eyeView || self->m_screenPass
+           || self->m_scopeCamera || !self->m_renderCamera.isCamera(camera))
+            return false;
 
           if (self->m_foveation)
             self->m_foveation->suspendRates();
-          self->m_hbao->draw(self->m_renderCamera.save());
+          self->m_hbao->draw(camera);
           if (self->m_foveation)
             self->m_foveation->resumeRates(self->m_eye);
+          return true;
         });
     }
 

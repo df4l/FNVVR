@@ -2,7 +2,6 @@
 
 #include "../d3d9_include.h"
 #include "../../util/com/com_pointer.h"
-#include "vr_game_camera.h"
 
 namespace dxvk {
 
@@ -11,7 +10,7 @@ namespace dxvk {
   public:
     explicit VrHbao(IDirect3DDevice9* device);
     bool enabled() const { return m_size != 0; }
-    void draw(const VrGameCameraState& camera);
+    void draw(void* camera);
 
   private:
     bool prepare(const D3DSURFACE_DESC& depth);

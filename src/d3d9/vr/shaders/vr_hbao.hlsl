@@ -45,10 +45,21 @@ float4 Horizon(float2 coord : TEXCOORD0) : COLOR0 {
     n *= rsqrt(n2);
     if (dot(n,v) < 0) n = -n;
 
-    // Fixed azimuths in both eyes: no independent noise or temporal reprojection.
+    // A one-pixel silhouette has no reliable surface normal.
+    float footprint = p.z * max(abs(ray.z)*pixel.x, abs(ray.w)*pixel.y);
+    float limit = max(4.0*footprint, radius*0.12);
+    [branch] if (max(dot(dx,dx),dot(dy,dy)) > limit*limit)
+        return float4(1,p.z,0,1);
+
+    // Interleave directions and radial steps across the filter footprint.
+    // No frame counter, previous eye texture or history buffer.
+    float2 cell = floor(coord / pixel.zw);
+    float rotation = frac(dot(cell, float2(0.25, 0.5625)));
+    float jitter = frac(dot(cell, float2(0.6875, 0.25)));
+    float invRadius2 = 1.0 / (radius*radius);
     float occlusion = 0;
     [loop] for (int i = 0; i < DIRECTIONS; ++i) {
-        float phi = (i + 0.125) * (6.28318530718 / DIRECTIONS);
+        float phi = (i + rotation) * (6.28318530718 / DIRECTIONS);
         float2 dir = float2(cos(phi), sin(phi));
         float3 lateral = float3(dir,0);
         lateral = normalize(lateral - v * dot(v,lateral));
@@ -58,10 +69,10 @@ float4 Horizon(float2 coord : TEXCOORD0) : COLOR0 {
         float horizon = -slope * rsqrt(nv*nv + slope*slope);
         horizon = min(1.0, horizon + 0.055);
         float2 stride = dir * float2(1,-1) * reach;
-        stride *= min(1.0, 0.18 / max(reach.x,reach.y));
+        stride *= min(1.0, 0.06 / max(reach.x,reach.y));
         [loop] for (int j = 1; j <= STEPS; ++j) {
-            float t = float(j) / STEPS;
-            float2 q = uv + stride * (t * t);
+            float t = (float(j) - 0.85*jitter) / STEPS;
+            float2 q = uv + stride * (t * (0.4 + 0.6*t));
             if (any(q < 0) || any(q >= 1)) break;
             q = (floor(q / pixel.xy) + 0.5) * pixel.xy;
             float3 d = positionAt(q) - p;
@@ -69,19 +80,27 @@ float4 Horizon(float2 coord : TEXCOORD0) : COLOR0 {
             // Only a new horizon can hide additional solid angle. A distant
             // object beyond the radius must never block a subsequent sample.
             if (d2 > 1e-6 && d2 < radius*radius) {
-                float elevation = dot(d,v) * rsqrt(d2);
-                float rise = max(elevation - horizon, 0);
-                occlusion += rise * (1.0 - d2 / (radius*radius));
-                horizon = max(horizon, elevation);
+                float invD = rsqrt(d2);
+                float elevation = dot(d,v) * invD;
+                // Snapping a ray to depth texels changes its actual azimuth.
+                // Reject coplanar samples even on a steeply tilted wall.
+                float facing = saturate((dot(n,d)*invD - 0.045) * 8.0);
+                float falloff = saturate(1.0 - d2 * invRadius2);
+                float rise = max(elevation - horizon, 0) * facing;
+                occlusion += rise * falloff * falloff;
+                horizon += rise;
             }
         }
     }
-    float fade = 1.0 - smoothstep(2200.0, 3200.0, p.z);
-    return float4(max(0.35, 1.0 - fade * (1.45 / DIRECTIONS) * occlusion), p.z, 0, 1);
+    float fade = (1.0 - smoothstep(2200.0, 3200.0, p.z))
+               * smoothstep(1.0, 4.0, radius / footprint);
+    // Forward lighting is already present. Preserve the direct light floor.
+    float obscurance = min(0.32, (0.85 / DIRECTIONS) * occlusion);
+    return float4(1.0 - fade * obscurance, p.z, 0, 1);
 }
 
 float compatible(float z, float other) {
-    float x = abs(z-other) / max(0.6, z*0.015);
+    float x = abs(z-other) / clamp(z*0.005, 0.35, 2.0);
     return exp2(-x*x);
 }
 

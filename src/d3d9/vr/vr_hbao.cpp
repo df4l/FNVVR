@@ -3,11 +3,11 @@
 #include "vr_game_depth.h"
 #include "vr_game_space.h"
 #include "vr_module_path.h"
+#include "vr_occlusion_culling.h"
 #include "../../util/log/log.h"
 #include "../../util/util_string.h"
 
 #include <shlobj.h>
-#include <cmath>
 #include <vector>
 
 namespace dxvk {
@@ -92,30 +92,29 @@ namespace dxvk {
         && SUCCEEDED(m_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex)));
   }
 
-  void VrHbao::draw(const VrGameCameraState& camera) {
+  void VrHbao::draw(void* camera) {
     if (!m_size) return;
     Com<IDirect3DSurface9> rt[4], ds;
     D3DSURFACE_DESC color = {}, depth = {};
-    D3DVIEWPORT9 vp = {};
     if (FAILED(m_device->GetRenderTarget(0, &rt[0])) || !rt[0] || FAILED(rt[0]->GetDesc(&color))
      || FAILED(m_device->GetDepthStencilSurface(&ds)) || !ds || FAILED(ds->GetDesc(&depth))
-     || FAILED(m_device->GetViewport(&vp)) || vp.X || vp.Y || vp.Width != color.Width || vp.Height != color.Height
      || depth.Width != color.Width || depth.Height != color.Height
      || (depth.Format != D3DFMT_D24S8 && depth.Format != D3DFMT_D24X8 && depth.Format != Intz)) {
       if (!m_warned) Logger::warn("VR: HBAO skipped, incompatible world target or depth");
       m_warned = true;
       return;
     }
-    const float* f = camera.frustum;
-    if (!(f[1] > f[0] && f[2] > f[3] && f[4] > 0 && f[5] > f[4])) return;
-    const bool reversed = vrGameDepthReversed();
-    float a = f[5] / (f[5] - f[4]), b = -a * f[4];
-    if (reversed) { a = 1.0f - a; b = -b; }
-    D3DMATRIX matrix = {};
-    if (SUCCEEDED(m_device->GetTransform(D3DTS_PROJECTION, &matrix))
-     && matrix._34 == 1 && matrix._44 == 0 && (reversed ? matrix._43 > 0 : matrix._43 < 0)) {
-      a = matrix._33;
-      b = matrix._43;
+    // NiDX9Renderer owns the current programmable projection. The legacy
+    // fixed-function transform may still belong to another pass.
+    auto renderer = *reinterpret_cast<void* const*>(VrGame::Renderer);
+    VrOcclusionView view;
+    VrDepthProjection projection;
+    if (!renderer || !camera || !VrOcclusionCulling::readView(m_device, renderer, camera, view)
+     || view.x || view.y || view.width != color.Width || view.height != color.Height
+     || !view.depthProjection(vrGameDepthReversed(), projection)) {
+      if (!m_warned) Logger::warn("VR: HBAO skipped, opaque camera or projection mismatch");
+      m_warned = true;
+      return;
     }
     if (!prepare(depth) || (!m_state && FAILED(m_device->CreateStateBlock(D3DSBT_ALL, &m_state)))
      || FAILED(m_state->Capture())) {
@@ -160,8 +159,8 @@ namespace dxvk {
       }
       float step = 1.0f / float(m_size);
       const float constants[] = {
-        f[0], f[2], f[1]-f[0], f[3]-f[2],
-        a, b, vrGameDepthClear(), VrGameUnitsPerMetre * 0.6f,
+        projection.left, projection.top, projection.width, projection.height,
+        projection.offset, projection.scale, vrGameDepthClear(), VrGameUnitsPerMetre * 0.22f,
         1.0f/float(m_width), 1.0f/float(m_height), step, step
       };
       if (FAILED(m_device->SetPixelShaderConstantF(0, constants, 3))

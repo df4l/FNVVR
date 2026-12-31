@@ -191,3 +191,31 @@ TEST_CASE(occlusion_box_contains) {
   CHECK(outer.contains(box(1.0f, 1.0f, 1.0f, 9.0f, 9.0f, 9.0f)));
   CHECK(!outer.contains(box(1.0f, 1.0f, 1.0f, 11.0f, 9.0f, 9.0f)));
 }
+
+
+TEST_CASE(opaque_eye_projection_round_trip) {
+  for (bool reversed : {false, true}) {
+    for (float shift : {-0.14f, 0.14f}) {
+      auto eye = eyeView(reversed);
+      eye.proj[0] = 0.92f;
+      eye.proj[5] = 1.12f;
+      eye.proj[8] = shift;
+      eye.proj[9] = -0.07f;
+      eye.minZ = 0.08f;
+      eye.maxZ = 0.96f;
+      VrDepthProjection p;
+      CHECK(eye.depthProjection(reversed, p));
+      float u = (1.f + eye.proj[0]*0.4f + shift)*0.5f;
+      float v = (1.f - eye.proj[5]*0.2f - eye.proj[9])*0.5f;
+      CHECK_NEAR(p.left + u*p.width, 0.4f, 1e-5f);
+      CHECK_NEAR(p.top + v*p.height, 0.2f, 1e-5f);
+      for (float z : {12.f, 120.f, 2000.f}) {
+        float raw = eye.minZ + (eye.maxZ-eye.minZ)*(eye.proj[10]+eye.proj[14]/z);
+        CHECK_NEAR(p.scale/(raw-p.offset), z, z*0.00005f);
+      }
+      CHECK(!eye.depthProjection(!reversed, p));
+      eye.proj[11] = 0;
+      CHECK(!eye.depthProjection(reversed, p));
+    }
+  }
+}

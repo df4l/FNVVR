@@ -8,6 +8,7 @@
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
 #include "vr_render_passes.h"
+#include "vr_occlusion_culling.h"
 
 namespace dxvk {
 
@@ -24,6 +25,7 @@ namespace dxvk {
     constexpr uint32_t WindowFrames = 900;
 
     VrRenderPasses* g_renderPasses = nullptr;
+    uintptr_t g_opaque = VrGame::RenderScenePreResolveDepth;
 
     // The function the first-person depth clear called: the game's, or
     // another mod's hook
@@ -100,6 +102,7 @@ namespace dxvk {
 
 
   void VrRenderPasses::beginEye(uint32_t eye) {
+    m_opaqueHandled = false;
     m_eye      = eye;
     m_eyeStart = high_resolution_clock::now();
 
@@ -249,6 +252,26 @@ namespace dxvk {
   }
 
 
+  // Share one chain with visibility queries, even when culling is toggled
+  // at runtime. Both consumers need the same opaque depth before resolve.
+  bool VrRenderPasses::ensureOpaqueHook() {
+    static const bool installed = VrGameMemory::chainCall(VrGame::SceneOpaqueCallSite,
+      VrGame::RenderScenePreResolveDepth, reinterpret_cast<const void*>(&opaqueHook), &g_opaque);
+    return installed;
+  }
+
+
+  void __cdecl VrRenderPasses::opaqueHook(void* camera, void* accumulator, uint32_t flag) {
+    using OpaqueFn = void (__cdecl*)(void*, void*, uint32_t);
+    game<OpaqueFn>(g_opaque)(camera, accumulator, flag);
+    VrOcclusionCulling::afterOpaque(camera);
+    auto* passes = g_renderPasses;
+    if (passes && passes->m_inWorld && passes->m_eye != NoEye && !passes->m_opaqueHandled
+     && passes->m_afterOpaque && passes->m_afterOpaque(camera))
+      passes->m_opaqueHandled = true;
+  }
+
+
   uintptr_t __fastcall VrRenderPasses::sceneHook(void* main, void* unused,
       uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {
     auto original = game<Pass4Fn>(VrGame::DrawWorldDrawScene);
@@ -260,10 +283,6 @@ namespace dxvk {
 
     uintptr_t result = g_renderPasses->runScene(
       [&] { return original(main, nullptr, a, b, c, d); });
-
-    // Before the weapon, minigames and HUD can replace the world's depth.
-    if (g_renderPasses->m_eye != NoEye && g_renderPasses->m_afterScene)
-      g_renderPasses->m_afterScene();
 
     // The second argument is the game's bRenderHands, a bool. Without it,
     // the first-person pass does not run.

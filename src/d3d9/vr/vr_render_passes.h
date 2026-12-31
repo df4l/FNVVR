@@ -57,6 +57,8 @@ namespace dxvk {
 
   public:
 
+    static bool ensureOpaqueHook();
+
     static constexpr uint32_t NoEye = ~0u;
 
     ~VrRenderPasses();
@@ -119,8 +121,8 @@ namespace dxvk {
      * view, drawn outside the eyes, does not count.
      */
     void setWorldCallbacks(std::function<void(uint32_t)> begin, std::function<void()> end,
-                           std::function<void()> afterScene) {
-      m_afterScene = std::move(afterScene);
+                           std::function<bool(void*)> afterOpaque) {
+      m_afterOpaque = std::move(afterOpaque);
       m_beginWorld = std::move(begin);
       m_endWorld   = std::move(end);
     }
@@ -178,7 +180,9 @@ namespace dxvk {
     std::function<void()> m_beforeFirstPerson;
     std::function<void(uint32_t)> m_beginWorld;
     std::function<void()> m_endWorld;
-    std::function<void()> m_afterScene;
+    std::function<bool(void*)> m_afterOpaque;
+    bool m_opaqueHandled = false;
+    static void __cdecl opaqueHook(void* camera, void* accumulator, uint32_t flag);
     bool     m_inWorld             = false;
     bool     m_scissorFound        = false;
 
