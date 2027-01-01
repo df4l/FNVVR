@@ -405,7 +405,9 @@ namespace dxvk {
     m_aoFrameMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     m_aoPeakMs=std::max(m_aoPeakMs,m_aoFrameMs);
     m_gridMs+=m_aoFrameMs;
-    m_ready=true;
+    // A far-only contact still needs the fine grid for the blend.
+    bool populated=(m_nearReady && m_scene.filled) || (m_farReady && m_farScene.filled);
+    m_ready=m_sunSize || populated || m_options.index[VrGraphics::Mode]!=1;
     if (m_frame == 1 || m_frame == 90 || !(m_frame % 900)) {
       const auto& field = m_scene.grid.density;
       auto filled = m_scene.filled;
@@ -508,7 +510,10 @@ namespace dxvk {
       m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xffffffffu);
       m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
       if (m_sunSize) m_sun.update(m_device,m_frame,m_centre,m_sunFade.end,m_sunSize,m_aoFrameMs);
-      if (!m_useAo && !m_sun.active()) return true;
+      bool volume=m_useAo && m_nearReady && m_options.index[VrGraphics::Mode]!=2
+          && (m_scene.filled || (m_farReady && m_farScene.filled));
+      bool useAO=m_useAo && (volume || m_options.index[VrGraphics::Mode]!=1);
+      if (!useAO && !m_sun.active()) return true;
       if (FAILED(m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1))) return false;
       for (DWORD i = 0; i < 2; ++i) {
         m_device->SetSamplerState(i, D3DSAMP_MINFILTER, D3DTEXF_POINT);
@@ -521,8 +526,6 @@ namespace dxvk {
       }
       const auto& grid = m_scene.grid;
       const auto position = *reinterpret_cast<const VrVector3*>(uintptr_t(camera) + VrGame::ObjectWorldTranslation);
-      bool volume=m_useAo && m_nearReady && m_options.index[VrGraphics::Mode]!=2;
-      bool useAO=m_useAo && (volume || m_options.index[VrGraphics::Mode]!=1);
       const auto eye = volume ? grid.local(position) : VrVector3{};
       float step = 1.0f / float(m_size);
       // Furthest possible receiver in the volume. A conservative sphere
@@ -537,6 +540,10 @@ namespace dxvk {
         float x=half+std::abs(eye.x-half), y=half+std::abs(eye.y-half), z=half+std::abs(eye.z-half);
         maxZ=std::min(maxZ,grid.pitch*std::sqrt(x*x+y*y+z*z)+2.f);
       }
+      const float rw=std::abs(projection.width), rh=std::abs(projection.height);
+      const float aoPixel=std::max(rw,rh)*step;
+      const float sx=std::clamp(std::floor(.5f*step*m_width+.5f),1.f,2.f)/m_width;
+      const float sy=std::clamp(std::floor(.5f*step*m_height+.5f),1.f,2.f)/m_height;
       const auto& v = view.view;
       const float constants[] = {
         projection.left, projection.top, projection.width, projection.height,
@@ -544,9 +551,9 @@ namespace dxvk {
         1.0f/float(m_width), 1.0f/float(m_height), step, step,
         0,0,0,0,
         eye.x,eye.y,eye.z,volume ? 1.f/grid.side : 1.f,
-        v[0],v[1],v[2],0,
-        v[4],v[5],v[6],0,
-        v[8],v[9],v[10],0,
+        v[0],v[1],v[2],std::clamp(1.25f*aoPixel,.003f,.006f),
+        v[4],v[5],v[6],aoPixel,
+        v[8],v[9],v[10],std::max(rw/m_width,rh/m_height),
         m_fade.start, m_fade.end, useAO ? m_options.strength() : 0.f, volume ? float(m_options.index[VrGraphics::Mode]) : 2.f,
         position.x-m_centre.x, position.y-m_centre.y, position.z-m_centre.z, maxZ
       };
@@ -554,9 +561,10 @@ namespace dxvk {
       if (useAO) {
         // Keep the coarse volume separate from the three sunlight samplers.
         float cascade[] = {farEye.x,farEye.y,farEye.z,distant ? 1.f/coarse.pitch : 0.f,
-          distant ? 1.f/coarse.side : 0.f, distant ? grid.blendEnd() : 1.f,0,0};
+          distant ? 1.f/coarse.side : 0.f, distant ? grid.blendEnd() : 1.f,sx,sy};
         if (FAILED(m_device->SetPixelShaderConstantF(23,cascade,2))) return false;
         for (DWORD slot : {2u,6u}) {
+          if (!volume || (slot==6 && !distant)) continue;
           for (auto address : {D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_ADDRESSW})
             m_device->SetSamplerState(slot,address,D3DTADDRESS_CLAMP);
           m_device->SetSamplerState(slot,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);
@@ -565,11 +573,11 @@ namespace dxvk {
           m_device->SetSamplerState(slot,D3DSAMP_SRGBTEXTURE,FALSE);
           m_device->SetSamplerState(slot,D3DSAMP_MAXMIPLEVEL,0);
         }
-        if (FAILED(m_device->SetTexture(2, m_volume.ptr()))
+        if (FAILED(m_device->SetTexture(2, volume ? m_volume.ptr() : nullptr))
          || FAILED(m_device->SetTexture(6, distant ? m_farVolume.ptr() : nullptr))
          || !pass(m_surface[0].ptr(), nullptr, m_geometry.ptr(), m_size, m_size)) return false;
-        m_device->SetTexture(2, nullptr);
-        m_device->SetTexture(6, nullptr);
+        if (volume) m_device->SetTexture(2, nullptr);
+        if (distant) m_device->SetTexture(6, nullptr);
         for (unsigned i = 0; i < 2; ++i) {
           float axis[] = {i ? 0.0f : step, i ? step : 0.0f, 0, 0};
           if (FAILED(m_device->SetPixelShaderConstantF(3, axis, 1))

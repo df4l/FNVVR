@@ -7,8 +7,9 @@ float4 pixel : register(c2);     // reciprocal eye size and AO size
 sampler3D occupancy : register(s2);
 sampler3D coarseField : register(s6);
 float4 coarseEye : register(c23); // cells, reciprocal pitch (0 if disabled)
-float4 coarseScale : register(c24); // reciprocal side, fine blend end
+float4 coarseScale : register(c24); // reciprocal side, fine blend end, tangent UV stride
 float4 eyeCell : register(c4); // camera in grid cells, reciprocal side
+// w lanes carry depth tolerance, AO pixel size and eye pixel size per unit Z.
 float4 worldX : register(c5);
 float4 worldY : register(c6);
 float4 worldZ : register(c7);
@@ -57,7 +58,7 @@ float contact(float3 d, float3 n, float span) {
 float contacts(float2 uv, float3 p, float3 n, float footprint) {
     // Keep distinct inner/middle/outer samples at distance, including
     // reduced AO targets. Only the search radius grows, not the fade limit.
-    float aoPixel = p.z*max(abs(ray.z)*pixel.z,abs(ray.w)*pixel.w);
+    float aoPixel = p.z*worldY.w;
     float span = max(max(6.0*footprint, 3.0*aoPixel), min(18.0+p.z*0.012, p.z*0.055));
     float2 stepUV = span / (p.z * abs(ray.zw));
     float sum = 0;
@@ -140,12 +141,12 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     [branch] if (aoFade.w==1 && coarseEye.w==0 && margin<=6.0)
         return float4(1,stored,0,1);
 
-    float2 stride = pixel.xy * clamp(floor(0.5*pixel.zw/pixel.xy+0.5),1.0,2.0);
+    float2 stride = coarseScale.zw;
     float3 dx = tangentAt(uv,p,float2(stride.x,0));
     float3 dy = tangentAt(uv,p,float2(0,stride.y));
     float3 n = cross(dx,dy);
     float n2 = dot(n,n);
-    float footprint = p.z*max(abs(ray.z)*pixel.x,abs(ray.w)*pixel.y);
+    float footprint = p.z*worldZ.w;
     float limit = max(1.0,6.0*p.z*max(abs(ray.z)*stride.x,abs(ray.w)*stride.y));
     float extent2=max(dot(dx,dx),dot(dy,dy))/(limit*limit);
     [branch] if (n2 < 1e-14 || extent2 >= 1.0)
@@ -176,27 +177,24 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
 float depthTolerance(float z) {
     // At low AO resolutions adjacent samples on a slope can differ more
     // than 0.3% in depth. Bound the acceptance at 0.6% for silhouettes.
-    float slope=clamp(1.25*max(abs(ray.z)*pixel.z,abs(ray.w)*pixel.w),0.003,0.006);
-    return max(z*slope,0.35);
-}
-
-float compatible(float z, float other) {
-    float x = abs(z-other) / depthTolerance(z);
-    return exp2(-x*x);
+    return max(z*worldX.w,0.35);
 }
 
 float4 BilateralPS(float2 uv : TEXCOORD0) : COLOR0 {
     float2 center = tex2Dlod(field,float4(uv,0,0)).rg;
     [branch] if (center.y<=0 || center.y>=eyeOffset.w)
         return float4(1,center.y,0,1);
-    float sum = center.x * 6.0, total = 6.0;
-    [unroll] for (int k = -2; k <= 2; ++k) {
-        if (k == 0) continue;
-        float2 tap = tex2Dlod(field,float4(uv + k*axis.xy,0,0)).rg;
-        float w = (abs(k)==1 ? 4.0 : 1.0) * compatible(center.y,tap.y);
-        sum += w*tap.x;
-        total += w;
-    }
+    float2 a=tex2Dlod(field,float4(uv-2*axis.xy,0,0)).rg;
+    float2 b=tex2Dlod(field,float4(uv-axis.xy,0,0)).rg;
+    float2 c=tex2Dlod(field,float4(uv+axis.xy,0,0)).rg;
+    float2 d=tex2Dlod(field,float4(uv+2*axis.xy,0,0)).rg;
+    float4 values=float4(a.x,b.x,c.x,d.x);
+    // A constant footprint has identical output for any depth weights.
+    [branch] if (all(values==center.x)) return float4(center,0,1);
+    float4 delta=(float4(a.y,b.y,c.y,d.y)-center.y)/depthTolerance(center.y);
+    float4 weights=float4(1,4,4,1)*exp2(-delta*delta);
+    float sum=6*center.x+dot(weights,values);
+    float total=6+dot(weights,float4(1,1,1,1));
     return float4(sum/total,center.y,0,1);
 }
 

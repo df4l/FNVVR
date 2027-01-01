@@ -23,7 +23,7 @@ namespace dxvk {
     bool moved = pitch != oldPitch || n != side || base.x != origin.x || base.y != origin.y || base.z != origin.z;
     origin = base;
     side = n;
-    if (clear) density.assign(n*n*n, 0);
+    if (clear) { occupied=0; density.assign(n*n*n, 0); }
     return moved;
   }
 
@@ -55,7 +55,10 @@ namespace dxvk {
 
   void VrAoGrid::stamp(const Cells& cells) {
     for (auto i : cells)
-      if (i < density.size()) density[i] = 255;
+      if (i < density.size()) {
+        occupied += density[i]==0;
+        density[i] = 255;
+      }
   }
 
   void VrAoGrid::limb(VrVector3 start, VrVector3 end, float radius) {
@@ -80,7 +83,9 @@ namespace dxvk {
           float dx=x+.5f-p.x, dy=y+.5f-p.y, dz=z+.5f-p.z;
           float d = std::sqrt(dx*dx+dy*dy+dz*dz);
           auto& v = density[index(x,y,z)];
-          v = std::max(v, uint8_t(255*std::clamp(r+.5f-d, 0.f, 1.f)));
+          auto value=uint8_t(255*std::clamp(r+.5f-d, 0.f, 1.f));
+          occupied += !v && value;
+          v = std::max(v, value);
         }
   }
 

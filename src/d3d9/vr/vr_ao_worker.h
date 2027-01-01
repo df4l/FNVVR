@@ -27,8 +27,17 @@ namespace dxvk {
     size_t filled = 0;
     bool changed = true;
 
+    // A snapshot can reuse the published volume only when every stamp
+    // survived the scan and there are no old or new actor stamps.
+    bool canReuse(bool reset, bool hadActors, unsigned decodedTriangles,
+                  size_t previousShapes) const {
+      return !reset && !moved && !hadActors && bones.empty()
+          && !decodedTriangles && shapes.size()==previousShapes;
+    }
+
     void run(const std::vector<uint8_t>& last) {
       auto n=grid.side;
+      grid.occupied=0;
       grid.density.assign(n*n*n,0);
       for (auto shape : shapes) {
         auto& cells=shape->cells;
@@ -53,7 +62,7 @@ namespace dxvk {
         if (b.link>0) grid.limb(b.parent,b.joint,b.link);
       }
       changed=grid.density!=last;
-      filled=std::count_if(grid.density.begin(),grid.density.end(),[](uint8_t v){return v!=0;});
+      filled=grid.occupied;
     }
   };
 

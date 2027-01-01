@@ -13,7 +13,12 @@ namespace dxvk {
     bool pending=false, changed=false;
     size_t filled=0;
     bool poll() {
-      if (!pending || !m_worker.take()) return false;
+      if (!pending) return false;
+      if (m_reuse) {
+        pending=m_reuse=changed=false;
+        return true;
+      }
+      if (!m_worker.take()) return false;
       pending=false;
       changed=m_worker.job.changed;
       filled=m_worker.job.filled;
@@ -37,7 +42,7 @@ namespace dxvk {
     std::unordered_set<uintptr_t> m_reusedGroups;
     uintptr_t m_staticGroup=0, m_cell=0;
     unsigned m_scan=0, m_budget=0;
-    bool m_incomplete=false;
+    bool m_incomplete=false, m_reuse=false;
     unsigned m_nodes = 0, m_triangles = 0;
     std::vector<VrVector3> m_positions;
     // Destroy the worker before its cache and published grid.

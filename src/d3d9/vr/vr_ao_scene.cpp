@@ -43,7 +43,11 @@ namespace dxvk {
              || batch.grid.origin.z!=grid.origin.z;
     auto player = read<uintptr_t>(VrGame::Player,0);
     auto cell=player ? read<uintptr_t>(player,VrGame::RefParentCellOffset) : 0;
-    if (grid.pitch!=batch.grid.pitch || grid.side!=batch.grid.side || root!=m_root || cell!=m_cell) {
+    const bool reset=grid.pitch!=batch.grid.pitch || grid.side!=batch.grid.side
+                  || root!=m_root || cell!=m_cell || grid.density.empty();
+    const auto previousShapes=m_cache.size();
+    const bool hadActors=stats.actors;
+    if (reset) {
       m_cache.clear();
       m_scan=0;
     }
@@ -89,7 +93,10 @@ namespace dxvk {
       }
     }
     pending=true;
-    m_worker.submit(grid);
+    // Every new/replaced mesh increments m_triangles. With zero new
+    // triangles, a smaller stamp list means geometry was removed.
+    m_reuse=batch.canReuse(reset,hadActors,m_triangles,previousShapes);
+    if (!m_reuse) m_worker.submit(grid);
   }
 
   void VrAoScene::visit(uintptr_t obj, unsigned depth) {

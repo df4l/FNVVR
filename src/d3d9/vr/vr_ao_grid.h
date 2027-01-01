@@ -40,6 +40,7 @@ namespace dxvk {
     void stamp(const Cells& cells);
     bool overlaps(VrVector3 centre, float radius) const;
     VrVector3 local(VrVector3 p) const;
+    size_t occupied = 0;
     int side = 0;
     float pitch = 0;
     VrVector3 origin;

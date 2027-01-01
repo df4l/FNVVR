@@ -319,3 +319,35 @@ TEST_CASE(screen_ao_resolve_keeps_slopes_without_leaking_detached_depth) {
     CHECK(weight(.03f)<1e-6f);
   }
 }
+
+TEST_CASE(ao_cache_rejects_stale_stamps) {
+  VrAoBatch batch;
+  VrAoShape wall;
+  batch.shapes.push_back(&wall);
+  CHECK(batch.canReuse(false,false,0,1));
+  CHECK(!batch.canReuse(true,false,0,1));
+  CHECK(!batch.canReuse(false,true,0,1));
+  CHECK(!batch.canReuse(false,false,1,1));
+  CHECK(!batch.canReuse(false,false,0,2));
+  batch.moved=true;
+  CHECK(!batch.canReuse(false,false,0,1));
+  batch.moved=false;
+  batch.bones.push_back({{},{},4,0});
+  CHECK(!batch.canReuse(false,false,0,1));
+}
+
+TEST_CASE(ao_grid_counts_each_occupied_voxel_once) {
+  VrAoGrid grid;
+  for (int quality : {512,1024,2048}) {
+    grid.begin({},quality);
+    CHECK(grid.occupied==0);
+    grid.stamp({1,1,2});
+    CHECK(grid.occupied==2);
+    grid.sphere({},8);
+    grid.sphere({},6);
+    grid.limb({},{15,0,0},5);
+    size_t count=0;
+    for (auto v:grid.density) count+=v!=0;
+    CHECK(grid.occupied==count);
+  }
+}
