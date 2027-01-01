@@ -433,15 +433,23 @@ namespace dxvk {
     }
     for (DWORD i = 1; i < 4; ++i) m_device->GetRenderTarget(i, &rt[i]);
     auto render = [&]() {
-      // Use this device's own depth copy/resolve, including for MSAA. Do not
-      // advertise RESZ to the game or change vendor detection.
-      if (FAILED(m_device->SetTexture(0, m_depth.ptr()))) return false;
-      auto device = static_cast<D3D9DeviceEx*>(m_device);
-      {
-        auto lock = device->LockDevice();
-        device->ResolveZ();
+      // A single-level INTZ texture can be sampled directly once detached.
+      // Keep the normal resolve for MSAA, standalone surfaces and other formats.
+      Com<IDirect3DTexture9> direct;
+      if (depth.Format == Intz && depth.MultiSampleType == D3DMULTISAMPLE_NONE
+          && SUCCEEDED(ds->GetContainer(__uuidof(IDirect3DTexture9),
+                reinterpret_cast<void**>(&direct))) && direct && direct->GetLevelCount()==1) {
+        if (FAILED(m_device->SetDepthStencilSurface(nullptr))
+         || FAILED(m_device->SetTexture(0, direct.ptr()))) return false;
+      } else {
+        if (FAILED(m_device->SetTexture(0, m_depth.ptr()))) return false;
+        auto device = static_cast<D3D9DeviceEx*>(m_device);
+        {
+          auto lock = device->LockDevice();
+          device->ResolveZ();
+        }
+        if (FAILED(m_device->SetDepthStencilSurface(nullptr))) return false;
       }
-      if (FAILED(m_device->SetDepthStencilSurface(nullptr))) return false;
       for (DWORD i = 1; i < 4; ++i)
         if (rt[i]) m_device->SetRenderTarget(i, nullptr);
       m_device->SetVertexShader(nullptr);

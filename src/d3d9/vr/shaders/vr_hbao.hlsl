@@ -217,16 +217,20 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     float2 pos = uv / pixel.zw - 0.5;
     float2 base = floor(pos);
     float2 f = pos - base;
-    float sum = 0.0, total = 0.0;
-    [unroll] for (int y = 0; y < 2; ++y) {
-        [unroll] for (int x = 0; x < 2; ++x) {
-            float2 tc = (base + float2(x,y) + 0.5) * pixel.zw;
-            float2 a = tex2Dlod(field,float4(tc,0,0)).rg;
-            float w = (x ? f.x : 1-f.x) * (y ? f.y : 1-f.y) * compatible(z,a.y);
-            sum += a.x*w;
-            total += w;
-        }
-    }
+    float2 tc = (base + 0.5) * pixel.zw;
+    float2 a = tex2Dlod(field,float4(tc,0,0)).rg;
+    float2 b = tex2Dlod(field,float4(tc + float2(pixel.z,0),0,0)).rg;
+    float2 c = tex2Dlod(field,float4(tc + float2(0,pixel.w),0,0)).rg;
+    float2 d = tex2Dlod(field,float4(tc + pixel.zw,0,0)).rg;
+    float4 values = float4(a.x,b.x,c.x,d.x);
+    // Fully lit footprints cannot change the shadow result, even if
+    // all four depth weights would be rejected at a silhouette.
+    [branch] if (all(values == 1.0)) return float4(sun.xxx,1);
+    float4 delta = (float4(a.y,b.y,c.y,d.y)-z) / max(z*0.003,0.35);
+    float4 weights = float4(1-f.x,f.x,1-f.x,f.x) * float4(1-f.y,1-f.y,f.y,f.y);
+    weights *= exp2(-delta*delta);
+    float total = dot(weights,float4(1,1,1,1));
+    float sum = dot(values,weights);
     float visibility = total > 0.001 ? sum/max(total,0.001) : 1.0;
     return float4(visibility.xxx*sun,1);
 }
