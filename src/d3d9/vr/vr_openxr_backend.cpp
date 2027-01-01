@@ -435,6 +435,8 @@ namespace dxvk {
     }
 
     if (count >= VrEyeCount) {
+      m_maxEye.width=std::min(views[0].maxImageRectWidth,views[1].maxImageRectWidth);
+      m_maxEye.height=std::min(views[0].maxImageRectHeight,views[1].maxImageRectHeight);
       m_recommended.width  = views[0].recommendedImageRectWidth;
       m_recommended.height = views[0].recommendedImageRectHeight;
     }
@@ -1027,6 +1029,24 @@ namespace dxvk {
     return true;
   }
 
+
+  bool VrOpenXrBackend::resizeEyeTargets(VrExtent extent) {
+    // At startup submitFrame still chooses the format. Live changes must be
+    // atomic: an allocation failure cannot leave eyes of different sizes.
+    if (!m_session || !m_copy || !m_eyes[0].handle) return true;
+    for (auto& eye:m_eyes) if (eye.acquired>=0) return false;
+    std::array<Swapchain,VrEyeCount> next={};
+    for (unsigned i=0;i<VrEyeCount;i++) {
+      if (!prepareSwapchain(next[i],extent,m_eyes[0].format,i?"right eye":"left eye")) {
+        for (auto& eye:next) destroySwapchain(eye);
+        return false;
+      }
+    }
+    m_copy->waitIdle();
+    m_eyes.swap(next);
+    for (auto& eye:next) destroySwapchain(eye);
+    return true;
+  }
 
   bool VrOpenXrBackend::prepareSwapchain(Swapchain& swapchain, VrExtent extent, VkFormat sourceFormat, const char* what) {
     if (swapchain.handle != XR_NULL_HANDLE && swapchain.extent.width == extent.width

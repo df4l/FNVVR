@@ -182,6 +182,12 @@ namespace dxvk {
         parseBool(value, options.foveation);
       else if (name == HideDecalsName)
         parseBool(value, options.hideDecals);
+      else for (unsigned i=0;i<VrGraphics::Count;i++) {
+        const auto& entry=VrGraphics::entries[i];
+        if (name!=lower(entry.ini)) continue;
+        for (unsigned j=0;j<entry.count;j++)
+          if (lower(value)==lower(entry.names[j])) options.graphics.index[i]=j;
+      }
     }
   }
 
@@ -212,6 +218,11 @@ namespace dxvk {
     text += "HideDecals=";
     text += options.hideDecals ? "1" : "0";
     text += "\n";
+    text+="\n[Graphics]\n";
+    for (unsigned i=0;i<VrGraphics::Count;i++) {
+      const auto& entry=VrGraphics::entries[i];
+      text+=std::string(entry.ini)+"="+entry.names[options.graphics.index[i]]+"\n";
+    }
     return text;
   }
 

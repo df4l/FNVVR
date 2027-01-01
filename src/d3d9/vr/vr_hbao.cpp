@@ -87,10 +87,152 @@ namespace dxvk {
     }
   }
 
-  VrWorldAo::VrWorldAo(IDirect3DDevice9* device)
-  : m_device(device), m_size(shadowSize()) {
+  bool VrSceneScale::prepare(IDirect3DDevice9* d,D3DSURFACE_DESC c,D3DFORMAT z) {
+    if (m_color && m_depth && c.Width==m_desc.Width && c.Height==m_desc.Height &&
+        c.Format==m_desc.Format && c.MultiSampleType==m_desc.MultiSampleType &&
+        c.MultiSampleQuality==m_desc.MultiSampleQuality && z==m_depthFormat) return true;
+    m_color=nullptr;
+    m_depth=nullptr;
+    m_resolved=nullptr;
+    m_image=nullptr;
+    m_z=nullptr;
+    if ((!m_copy && !loadShader(d,L"scale",&m_copy)) ||
+        FAILED(d->CreateTexture(c.Width,c.Height,1,D3DUSAGE_RENDERTARGET,c.Format,D3DPOOL_DEFAULT,&m_image,nullptr)) ||
+        FAILED(m_image->GetSurfaceLevel(0,&m_resolved)) ||
+        FAILED(d->CreateTexture(c.Width,c.Height,1,D3DUSAGE_DEPTHSTENCIL,Intz,D3DPOOL_DEFAULT,&m_z,nullptr))) return false;
+    if (c.MultiSampleType==D3DMULTISAMPLE_NONE) {
+      m_color=m_resolved;
+      if (FAILED(m_z->GetSurfaceLevel(0,&m_depth))) return false;
+    } else if (FAILED(d->CreateRenderTarget(c.Width,c.Height,c.Format,c.MultiSampleType,c.MultiSampleQuality,
+                 FALSE,&m_color,nullptr)) ||
+               FAILED(d->CreateDepthStencilSurface(c.Width,c.Height,z,c.MultiSampleType,c.MultiSampleQuality,
+                 FALSE,&m_depth,nullptr))) return false;
+    m_desc=c;
+    m_depthFormat=z;
+    Logger::info(str::format("VR: scene render per eye ",c.Width,"x",c.Height));
+    return true;
+  }
+
+  void VrSceneScale::restore(IDirect3DDevice9* d) {
+    static_cast<D3D9DeviceEx*>(d)->SetVrSceneTargets({});
+    d->SetDepthStencilSurface(nullptr);
+    d->SetRenderTarget(0,m_original.ptr());
+    d->SetDepthStencilSurface(m_originalZ.ptr());
+    d->SetViewport(&m_view);
+    d->SetScissorRect(&m_scissor);
+    m_original=nullptr;
+    m_originalZ=nullptr;
+  }
+
+  void VrSceneScale::begin(IDirect3DDevice9* d,IDirect3DSurface9* game,VrExtent recommended,VrExtent output) {
+    if (active()) return;
+    if (output.width==m_failed.width && output.height==m_failed.height) return;
+    m_failed={};
+    if (output.width==recommended.width && output.height==recommended.height) {
+      if (m_color || m_copy) *this=VrSceneScale{};
+      return;
+    }
+    Com<IDirect3DSurface9> rt,ds,other;
+    D3DSURFACE_DESC native={},c={},z={};
+    if (FAILED(game->GetDesc(&native)) || FAILED(d->GetRenderTarget(0,&rt)) || !rt ||
+        FAILED(d->GetDepthStencilSurface(&ds)) || !ds || FAILED(rt->GetDesc(&c)) || FAILED(ds->GetDesc(&z)) ||
+        FAILED(d->GetViewport(&m_view)) || FAILED(d->GetScissorRect(&m_scissor)) ||
+        c.Width!=native.Width || c.Height!=native.Height || z.Width!=c.Width || z.Height!=c.Height ||
+        m_view.X || m_view.Y || m_view.Width!=c.Width || m_view.Height!=c.Height ||
+        (z.Format!=D3DFMT_D24S8 && z.Format!=D3DFMT_D24X8 && z.Format!=Intz)) return;
+    for (DWORD i=1;i<4;i++) if (SUCCEEDED(d->GetRenderTarget(i,&other)) && other) return;
+    auto size=VrGraphics::scene({c.Width,c.Height},recommended,output);
+    c.Width=size.width;
+    c.Height=size.height;
+    if (!prepare(d,c,z.Format) || (!m_state && FAILED(d->CreateStateBlock(D3DSBT_ALL,&m_state)))) {
+      *this=VrSceneScale{};
+      m_failed=output;
+      Logger::warn("VR: scene scale unavailable, keeping native rendering");
+      return;
+    }
+    m_original=rt;
+    m_originalZ=ds;
+    D3DVIEWPORT9 vp={0,0,c.Width,c.Height,m_view.MinZ,m_view.MaxZ};
+    DWORD clear=D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER;
+    if (z.Format!=D3DFMT_D24X8 || c.MultiSampleType==D3DMULTISAMPLE_NONE) clear|=D3DCLEAR_STENCIL;
+    if (FAILED(d->SetDepthStencilSurface(nullptr)) || FAILED(d->SetRenderTarget(0,m_color.ptr())) ||
+        FAILED(d->SetDepthStencilSurface(m_depth.ptr())) || FAILED(d->SetViewport(&vp)) ||
+        FAILED(d->Clear(0,nullptr,clear,0,vrGameDepthClear(),0))) {
+      restore(d);
+      *this=VrSceneScale{};
+      m_failed=output;
+      Logger::warn("VR: failed to bind scene scale, keeping native rendering");
+      return;
+    }
+    RECT full={0,0,LONG(c.Width),LONG(c.Height)};
+    d->SetScissorRect(&full);
+    static_cast<D3D9DeviceEx*>(d)->SetVrSceneTargets({rt.ptr(),ds.ptr(),m_color.ptr(),m_depth.ptr(),
+      native.Width,native.Height,c.Width,c.Height});
+  }
+
+  void VrSceneScale::finish(IDirect3DDevice9* d) {
+    if (!active()) return;
+    auto device=static_cast<D3D9DeviceEx*>(d);
+    auto dest=m_original;
+    auto destZ=m_originalZ;
+    auto width=float(m_view.Width)-.5f, height=float(m_view.Height)-.5f;
+    struct Vertex {float x,y,z,w,u,v;};
+    Vertex quad[]={{-.5f,-.5f,0,1,0,0},{width,-.5f,0,1,1,0},
+                   {-.5f,height,0,1,0,1},{width,height,0,1,1,1}};
+    restore(d);
+    if (FAILED(m_state->Capture())) {
+      d->StretchRect(m_color.ptr(),nullptr,dest.ptr(),nullptr,D3DTEXF_LINEAR);
+      return;
+    }
+    bool ready=true;
+    if (m_desc.MultiSampleType!=D3DMULTISAMPLE_NONE) {
+      ready=SUCCEEDED(d->StretchRect(m_color.ptr(),nullptr,m_resolved.ptr(),nullptr,D3DTEXF_NONE)) &&
+            SUCCEEDED(d->SetDepthStencilSurface(m_depth.ptr())) && SUCCEEDED(d->SetTexture(0,m_z.ptr()));
+      if (ready) {
+        auto lock=device->LockDevice();
+        device->ResolveZ();
+      }
+      d->SetDepthStencilSurface(destZ.ptr());
+    }
+    for (auto rs:{D3DRS_ALPHABLENDENABLE,D3DRS_ALPHATESTENABLE,D3DRS_STENCILENABLE,D3DRS_FOGENABLE,
+        D3DRS_LIGHTING,D3DRS_CLIPPLANEENABLE,D3DRS_SCISSORTESTENABLE,D3DRS_SRGBWRITEENABLE,
+        D3DRS_DEPTHBIAS,D3DRS_SLOPESCALEDEPTHBIAS}) d->SetRenderState(rs,0);
+    d->SetRenderState(D3DRS_ZENABLE,D3DZB_TRUE);
+    d->SetRenderState(D3DRS_ZWRITEENABLE,TRUE);
+    d->SetRenderState(D3DRS_ZFUNC,D3DCMP_ALWAYS);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE,15);
+    d->SetRenderState(D3DRS_CULLMODE,D3DCULL_NONE);
+    d->SetRenderState(D3DRS_FILLMODE,D3DFILL_SOLID);
+    d->SetRenderState(D3DRS_MULTISAMPLEMASK,~0u);
+    for (DWORD i=0;i<2;++i) {
+      d->SetSamplerState(i,D3DSAMP_MINFILTER,i?D3DTEXF_LINEAR:D3DTEXF_POINT);
+      d->SetSamplerState(i,D3DSAMP_MAGFILTER,i?D3DTEXF_LINEAR:D3DTEXF_POINT);
+      d->SetSamplerState(i,D3DSAMP_MIPFILTER,D3DTEXF_NONE);
+      d->SetSamplerState(i,D3DSAMP_SRGBTEXTURE,FALSE);
+      d->SetSamplerState(i,D3DSAMP_ADDRESSU,D3DTADDRESS_CLAMP);
+      d->SetSamplerState(i,D3DSAMP_ADDRESSV,D3DTADDRESS_CLAMP);
+    }
+    d->SetStreamSourceFreq(0,1);
+    d->SetTextureStageState(0,D3DTSS_TEXCOORDINDEX,0);
+    d->SetTextureStageState(0,D3DTSS_TEXTURETRANSFORMFLAGS,D3DTTFF_DISABLE);
+    if (!ready || FAILED(d->SetVertexShader(nullptr)) || FAILED(d->SetFVF(D3DFVF_XYZRHW|D3DFVF_TEX1)) ||
+        FAILED(d->SetTexture(0,m_z.ptr())) || FAILED(d->SetTexture(1,m_image.ptr())) ||
+        FAILED(d->SetPixelShader(m_copy.ptr())) || FAILED(d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP,2,quad,sizeof(Vertex)))) {
+      d->StretchRect(m_color.ptr(),nullptr,dest.ptr(),nullptr,D3DTEXF_LINEAR);
+      Logger::warn("VR: scene resolve could only restore color");
+    }
+    m_state->Apply();
+  }
+
+  VrWorldAo::VrWorldAo(IDirect3DDevice9* device, const VrGraphics& options)
+  : m_device(device), m_options(options) {
+    auto launcher=shadowSize();
+    m_sunSize=options.quality(VrGraphics::Sun,launcher);
+    m_size=options.quality(VrGraphics::Ao,launcher);
+    m_useAo=m_size!=0;
+    if (!m_useAo && m_sunSize) m_size=128;
     if (!m_size) {
-      Logger::info("VR: world AO disabled by launcher shadows");
+      Logger::info("VR: world AO and sunlight disabled by graphics settings");
       return;
     }
     const wchar_t* tier = m_size <= 512 ? L"low" : m_size <= 1024 ? L"medium" : L"high";
@@ -107,7 +249,7 @@ namespace dxvk {
     if (FAILED(m_device->CreateTexture(depth.Width, depth.Height, 1, D3DUSAGE_DEPTHSTENCIL,
           Intz, D3DPOOL_DEFAULT, &m_depth, nullptr))) return false;
     for (unsigned i = 0; i < 2; ++i) {
-      if (!m_ao[i] && (FAILED(m_device->CreateTexture(m_size, m_size, 1, D3DUSAGE_RENDERTARGET,
+      if (m_useAo && !m_ao[i] && (FAILED(m_device->CreateTexture(m_size, m_size, 1, D3DUSAGE_RENDERTARGET,
             D3DFMT_G16R16F, D3DPOOL_DEFAULT, &m_ao[i], nullptr))
        || FAILED(m_ao[i]->GetSurfaceLevel(0, &m_surface[i])))) return false;
     }
@@ -140,12 +282,18 @@ namespace dxvk {
     if (!std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z)) return;
     m_centre = centre;
     m_fade = shadowRange();
+    m_fade.start*=m_options.distance();
+    m_fade.end*=m_options.distance();
     ++m_frame;
+    if (!m_useAo || m_options.index[VrGraphics::Mode]==2) {
+      m_ready=true;
+      return;
+    }
     m_scene.update(centre, m_size);
     if (m_frame == 1 || m_frame == 90 || !(m_frame % 900)) {
       const auto& field = m_scene.grid.density;
       auto filled = std::count_if(field.begin(),field.end(),[](uint8_t v){ return v != 0; });
-      Logger::info(str::format("VR: world AO x", VrAoRange::Strength, " shadow fade ",
+      Logger::info(str::format("VR: world AO x", m_options.strength(), " shadow fade ",
         m_fade.start, " to ", m_fade.end, " units, occupied cells ", filled, "/", field.size(),
         ", completed eye passes in previous window ", m_draws));
       m_draws = 0;
@@ -228,7 +376,7 @@ namespace dxvk {
       m_device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
       m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xffffffffu);
       m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
-      m_sun.update(m_device,m_frame,m_centre,m_fade.end,m_size);
+      if (m_sunSize) m_sun.update(m_device,m_frame,m_centre,m_fade.end,m_sunSize);
       if (FAILED(m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1))) return false;
       for (DWORD i = 0; i < 2; ++i) {
         m_device->SetSamplerState(i, D3DSAMP_MINFILTER, D3DTEXF_POINT);
@@ -241,38 +389,41 @@ namespace dxvk {
       }
       const auto& grid = m_scene.grid;
       const auto position = *reinterpret_cast<const VrVector3*>(uintptr_t(camera) + VrGame::ObjectWorldTranslation);
-      const auto eye = grid.local(position);
+      bool volume=m_useAo && m_options.index[VrGraphics::Mode]!=2;
+      const auto eye = volume ? grid.local(position) : VrVector3{};
       float step = 1.0f / float(m_size);
       const auto& v = view.view;
       const float constants[] = {
         projection.left, projection.top, projection.width, projection.height,
-        projection.offset, projection.scale, vrGameDepthClear(), grid.pitch,
+        projection.offset, projection.scale, vrGameDepthClear(), volume ? grid.pitch : 1.f,
         1.0f/float(m_width), 1.0f/float(m_height), step, step,
         0,0,0,0,
-        eye.x,eye.y,eye.z,1.f/grid.side,
+        eye.x,eye.y,eye.z,volume ? 1.f/grid.side : 1.f,
         v[0],v[1],v[2],0,
         v[4],v[5],v[6],0,
         v[8],v[9],v[10],0,
-        m_fade.start, m_fade.end, VrAoRange::Strength, 0,
+        m_fade.start, m_fade.end, m_useAo ? m_options.strength() : 0.f, float(m_options.index[VrGraphics::Mode]),
         position.x-m_centre.x, position.y-m_centre.y, position.z-m_centre.z, 0
       };
-      for (auto address : {D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_ADDRESSW})
-        m_device->SetSamplerState(2,address,D3DTADDRESS_CLAMP);
-      m_device->SetSamplerState(2,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);
-      m_device->SetSamplerState(2,D3DSAMP_MAGFILTER,D3DTEXF_LINEAR);
-      m_device->SetSamplerState(2,D3DSAMP_MIPFILTER,D3DTEXF_NONE);
-      m_device->SetSamplerState(2,D3DSAMP_SRGBTEXTURE,FALSE);
-      m_device->SetSamplerState(2,D3DSAMP_MAXMIPLEVEL,0);
-      if (FAILED(m_device->SetTexture(2, m_volume.ptr()))
-       || FAILED(m_device->SetPixelShaderConstantF(0, constants, 10))
-       || !pass(m_surface[0].ptr(), nullptr, m_geometry.ptr(), m_size, m_size)) return false;
-      m_device->SetTexture(2, nullptr);
-      for (unsigned i = 0; i < 2; ++i) {
-        float axis[] = {i ? 0.0f : step, i ? step : 0.0f, 0, 0};
-        if (FAILED(m_device->SetPixelShaderConstantF(3, axis, 1))
-         || !pass(m_surface[1-i].ptr(), m_ao[i].ptr(), m_filter.ptr(), m_size, m_size)) return false;
+      if (FAILED(m_device->SetPixelShaderConstantF(0, constants, 10))) return false;
+      if (m_useAo) {
+        for (auto address : {D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_ADDRESSW})
+          m_device->SetSamplerState(2,address,D3DTADDRESS_CLAMP);
+        m_device->SetSamplerState(2,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);
+        m_device->SetSamplerState(2,D3DSAMP_MAGFILTER,D3DTEXF_LINEAR);
+        m_device->SetSamplerState(2,D3DSAMP_MIPFILTER,D3DTEXF_NONE);
+        m_device->SetSamplerState(2,D3DSAMP_SRGBTEXTURE,FALSE);
+        m_device->SetSamplerState(2,D3DSAMP_MAXMIPLEVEL,0);
+        if (FAILED(m_device->SetTexture(2, m_volume.ptr()))
+         || !pass(m_surface[0].ptr(), nullptr, m_geometry.ptr(), m_size, m_size)) return false;
+        m_device->SetTexture(2, nullptr);
+        for (unsigned i = 0; i < 2; ++i) {
+          float axis[] = {i ? 0.0f : step, i ? step : 0.0f, 0, 0};
+          if (FAILED(m_device->SetPixelShaderConstantF(3, axis, 1))
+           || !pass(m_surface[1-i].ptr(), m_ao[i].ptr(), m_filter.ptr(), m_size, m_size)) return false;
+        }
       }
-      if (!m_sun.bind(m_device,position,m_size)) return false;
+      if (!m_sun.bind(m_device,position,m_sunSize,m_options.darkness())) return false;
       // Multiply RGB in place. Keep the game's HDR alpha untouched.
       m_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
       m_device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);

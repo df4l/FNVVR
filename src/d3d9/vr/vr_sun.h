@@ -37,6 +37,6 @@ namespace dxvk {
   public:
     // Called within the opaque pass state block. Only the first eye updates maps.
     void update(IDirect3DDevice9* device, unsigned frame, VrVector3 centre, float range, UINT size);
-    bool bind(IDirect3DDevice9* device, VrVector3 eye, UINT size);
+    bool bind(IDirect3DDevice9* device, VrVector3 eye, UINT size, float opacity);
   };
 }

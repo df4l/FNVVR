@@ -199,11 +199,11 @@ namespace dxvk {
       VrVector3 delta={centre.x-c.map.centre.x,centre.y-c.map.centre.y,centre.z-c.map.centre.z};
       if (VrSunMap::dot3(delta,delta)>.0144f*radii[i]*radii[i]) return;
     }
-    m_strength=.42f*std::clamp((sun.z-.025f)/.14f,0.f,1.f);
+    m_strength=std::clamp((sun.z-.025f)/.14f,0.f,1.f);
   }
 
-  bool VrSun::bind(IDirect3DDevice9* d, VrVector3 eye, UINT size) {
-    float params[]={m_strength,1.f/size,VrSunMap::splits[0],VrSunMap::splits[1]};
+  bool VrSun::bind(IDirect3DDevice9* d, VrVector3 eye, UINT size, float opacity) {
+    float params[]={m_strength*opacity,1.f/std::max(size,1u),VrSunMap::splits[0],VrSunMap::splits[1]};
     if (FAILED(d->SetPixelShaderConstantF(10,params,1))) return false;
     if (!m_strength) return true;
     for (unsigned i=0;i<3;i++) {

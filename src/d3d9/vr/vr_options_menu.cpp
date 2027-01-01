@@ -15,6 +15,7 @@ namespace dxvk {
     // for its pages and the main menu, and a few higher bits for its
     // confirmation lists.
     constexpr uint32_t PageMask = 0x4000;
+    constexpr uint32_t GraphicsMask = 0x8000;
 
     // UserOption types: 0 toggles and wraps around from the last value,
     // 2 is a slider with a position per value
@@ -374,7 +375,7 @@ namespace dxvk {
 
 
     // Creates a user option and adds it to the game's list
-    template<typename... Names>
+    template<uint32_t Mask=PageMask, typename... Names>
     void* appendUserOption(const char* text, UserOptionCallback callback, int32_t type,
         uint32_t count, uint32_t spacing, Names... names) {
       void* memory = reinterpret_cast<HeapFn>(VrGame::HeapAllocate)(VrGame::UserOptionSize);
@@ -383,13 +384,53 @@ namespace dxvk {
         return nullptr;
 
       void* option = reinterpret_cast<UserOptionCtorFn>(VrGame::UserOptionConstruct)(
-        memory, text, callback, PageMask, type, count, spacing, names...);
+        memory, text, callback, Mask, type, count, spacing, names...);
 
       reinterpret_cast<AppendFn>(VrGame::OptionArrayAppend)(
         reinterpret_cast<void*>(VrGame::UserOptionArray), nullptr, &option);
       return option;
     }
 
+
+    template<uint32_t Mask>
+    void __cdecl showSubpage() {
+      auto menu=startMenu();
+      if (!menu) return;
+      reinterpret_cast<PopulateFn>(VrGame::PopulateOptions)(menu,Mask);
+      reinterpret_cast<SetEnabledFn>(VrGame::SetListEnabled)(menu+VrGame::StartMenuOptionsList,true);
+    }
+
+    template<uint32_t Mask>
+    void __cdecl changePage(void* option) {
+      optionValue(option)=optionDefault(option)=0;
+      if (optionsInitialised()) showSubpage<Mask>();
+    }
+
+    template<uint32_t From,uint32_t To>
+    void pageLink(const char* label,const char* value) {
+      auto row=appendUserOption<From>(label,&changePage<To>,ToggleType,1,ArrowSpacing,value);
+      if (row) *reinterpret_cast<RowCallback*>(static_cast<uint8_t*>(row)+VrGame::OptionCallback)=&showSubpage<To>;
+    }
+
+    template<unsigned I>
+    void __cdecl changeGraphics(void* option) {
+      auto& current=g_options.graphics.index[I];
+      if (!optionsInitialised()) {
+        optionValue(option)=current;
+        optionDefault(option)=VrGraphics::entries[I].initial;
+      } else if (optionValue(option)<VrGraphics::entries[I].count && optionValue(option)!=current) {
+        current=optionValue(option);
+        notifyChanged();
+      }
+    }
+
+    template<unsigned I=0>
+    void graphicsRows() {
+      constexpr auto& e=VrGraphics::entries[I];
+      appendUserOption<GraphicsMask>(e.label,&changeGraphics<I>,ToggleType,e.count,ArrowSpacing,
+        e.names[0],e.names[1],e.names[2],e.names[3],e.names[4],e.names[5],e.names[6]);
+      if constexpr (I+1<VrGraphics::Count) graphicsRows<I+1>();
+    }
 
     void appendPage(void* optionArray) {
       auto append = reinterpret_cast<AppendFn>(VrGame::OptionArrayAppend);
@@ -419,6 +460,9 @@ namespace dxvk {
       const char* off = g_texts.text("option.off", "Off");
       const char* on  = g_texts.text("option.on", "On");
 
+      pageLink<PageMask,GraphicsMask>("Graphics","Open");
+      pageLink<GraphicsMask,PageMask>("VR","Back");
+      graphicsRows();
       void* recenter = appendUserOption(g_texts.text("option.recenter", "View"), &onRecenterChosen,
         ToggleType, 1, ArrowSpacing, g_texts.text("option.recenter.now", "Recenter"));
 

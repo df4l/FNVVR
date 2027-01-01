@@ -111,17 +111,18 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
         return float4(1,stored,0,1);
     n *= (dot(n,p)>0 ? -1.0 : 1.0) * rsqrt(n2);
 
-    float occ = contacts(uv,p,n,footprint);
+    float occ = 0;
+    [branch] if (shadowFade.w!=1) occ = contacts(uv,p,n,footprint);
     float3 cell = eyeCell.xyz + world / projection.w;
     float3 edge = min(cell, rcp(eyeCell.w) - cell);
     float margin = min(edge.x,min(edge.y,edge.z));
-    [branch] if (margin > 6.0) {
+    [branch] if (shadowFade.w!=2 && margin > 6.0) {
         float volumeValue = volumeAO(cell,toWorld(n));
         // Use the stronger estimate once. Only the volume fades at its edge.
         occ = max(occ,volumeValue*smoothstep(6.0,18.0,margin));
     }
     float fade = saturate((shadowFade.y-distanceToHead)/max(shadowFade.y-shadowFade.x,1e-5));
-    float obscurance = min(0.30,0.65*occ) * shadowFade.z;
+    float obscurance = min(0.95,min(0.30,0.65*occ) * shadowFade.z);
     return float4(1.0 - fade*obscurance,stored,0,1);
 }
 
@@ -204,6 +205,7 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     [branch] if (z <= 0 || z >= shadowFade.y + length(eyeOffset.xyz)) return 1.0;
     float sun = 1;
     [branch] if (sunlight.x>0) sun = sunVisibility(uv,z);
+    [branch] if (shadowFade.z==0) return float4(sun.xxx,1);
     z = min(z,65000.0);
     float2 pos = uv / pixel.zw - 0.5;
     float2 base = floor(pos);
@@ -220,4 +222,11 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     }
     float visibility = total > 0.001 ? sum/max(total,0.001) : 1.0;
     return float4(visibility.xxx*sun,1);
+}
+
+// Resolve the scaled world to the game's attachments before native-resolution
+// passes. Point sampling preserves depth discontinuities and reversed depth.
+void ScaleScenePS(float2 uv : TEXCOORD0, out float4 color : COLOR0, out float depth : DEPTH) {
+    depth = tex2Dlod(sceneZ,float4(uv,0,0)).r;
+    color = tex2Dlod(field,float4(uv,0,0));
 }

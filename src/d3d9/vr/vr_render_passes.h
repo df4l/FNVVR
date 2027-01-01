@@ -120,6 +120,7 @@ namespace dxvk {
      * its image space pass, or when the eye ends without one. The scope's
      * view, drawn outside the eyes, does not count.
      */
+    void setSceneFinish(std::function<void()> fn) { m_sceneFinish=std::move(fn); }
     void setWorldCallbacks(std::function<void(uint32_t)> begin, std::function<void()> end,
                            std::function<bool(void*)> afterOpaque) {
       m_afterOpaque = std::move(afterOpaque);
@@ -179,6 +180,7 @@ namespace dxvk {
     std::function<void()> m_afterFirstPerson;
     std::function<void()> m_beforeFirstPerson;
     std::function<void(uint32_t)> m_beginWorld;
+    std::function<void()> m_sceneFinish;
     std::function<void()> m_endWorld;
     std::function<bool(void*)> m_afterOpaque;
     bool m_opaqueHandled = false;

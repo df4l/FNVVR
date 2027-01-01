@@ -531,8 +531,17 @@ namespace dxvk {
         renderer->m_worldAo = std::make_unique<VrWorldAo>(device);
       else
         Logger::warn("VR: world AO disabled, no opaque world pass");
+      renderer->m_renderPasses->setSceneFinish([self] {
+        if (self->m_sceneScale.active()) {
+          if (self->m_foveation) self->m_foveation->suspendRates();
+          self->m_sceneScale.finish(self->m_device);
+        }
+      });
       renderer->m_renderPasses->setWorldCallbacks(
         [self] (uint32_t eye) {
+          if (self->m_gameTarget && !self->m_screenPass && !self->m_scopeCamera)
+            self->m_sceneScale.begin(self->m_device,self->m_gameTarget.ptr(),
+              self->m_backend.recommendedEyeExtent(),self->m_outputSize);
           if (self->m_foveation)
             self->m_foveation->beginWorld(eye);
 
@@ -770,6 +779,12 @@ namespace dxvk {
     if (m_layer != InterfaceLayer::Menu || !m_panelShowsMenu)
       hidePanel();
 
+    // Apply the same settings to both eyes, outside option callbacks.
+    m_graphics=m_pendingGraphics;
+    if (m_worldAo && !m_worldAo->configure(m_graphics)) {
+      m_worldAo.reset();
+      m_worldAo=std::make_unique<VrWorldAo>(m_device,m_graphics);
+    }
     if (m_texturesFailed || !m_renderCamera.acquire() || !createEyeTextures()) {
       g_originalSwap(main, nullptr);
       return;
@@ -1267,7 +1282,8 @@ namespace dxvk {
 
 
   bool VrStereoRenderer::createEyeTextures() {
-    if (m_eyeTextures[0] != nullptr)
+    VrExtent extent=m_graphics.output(m_backend.recommendedEyeExtent(),m_backend.maxEyeExtent());
+    if (m_eyeTextures[0] && extent.width==m_outputSize.width && extent.height==m_outputSize.height)
       return true;
 
     Com<IDirect3DSurface9> target;
@@ -1278,21 +1294,35 @@ namespace dxvk {
     D3DSURFACE_DESC desc = { };
     target->GetDesc(&desc);
 
-    VrExtent extent = m_backend.recommendedEyeExtent();
+    Com<IDirect3DTexture9> next[VrEyeCount];
 
     for (uint32_t i = 0; i < VrEyeCount; i++) {
       if (FAILED(m_device->CreateTexture(extent.width, extent.height, 1,
           D3DUSAGE_RENDERTARGET, desc.Format, D3DPOOL_DEFAULT,
-          &m_eyeTextures[i], nullptr))) {
+          &next[i], nullptr))) {
         Logger::err(str::format("VR: Failed to create the ", extent.width, "x",
           extent.height, " eye textures"));
-        m_eyeTextures[0] = nullptr;
-        m_eyeTextures[1] = nullptr;
+        if (m_eyeTextures[0]) {
+          m_pendingGraphics.index[VrGraphics::Output]=m_outputStep;
+          return true;
+        }
         m_texturesFailed = true;
         return false;
       }
     }
 
+    if (m_eyeTextures[0]) {
+      m_submitter.finish();
+      if (!m_backend.resizeEyeTargets(extent)) {
+        Logger::warn("VR: runtime refused output size, retaining previous eye images");
+        m_pendingGraphics.index[VrGraphics::Output]=m_outputStep;
+        return true;
+      }
+    }
+    for (unsigned i=0;i<VrEyeCount;i++) m_eyeTextures[i]=std::move(next[i]);
+    m_outputSize=extent;
+    m_outputStep=m_graphics.index[VrGraphics::Output];
+    Logger::info(str::format("VR: output per eye ",extent.width,"x",extent.height));
     if (m_showPreview)
       m_preview = VrPreviewWindow::create(m_device, extent);
 
@@ -1405,11 +1435,11 @@ namespace dxvk {
     else
       gaze = m_gazeHold.update(nullptr, dt);
 
-    // The world is drawn into targets of the game's resolution
+    // Match the shading-rate grid to the scaled scene for this stereo pair.
     D3DSURFACE_DESC target = { };
     m_gameTarget->GetDesc(&target);
 
-    m_foveation->prepareFrame(views, gaze, VrExtent { target.Width, target.Height });
+    m_foveation->prepareFrame(views,gaze,VrGraphics::scene({target.Width,target.Height},m_backend.recommendedEyeExtent(),m_outputSize));
   }
 
 

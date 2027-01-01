@@ -44,8 +44,8 @@ jobs:
             & $fxc.FullName /nologo /O3 /T ps_3_0 /E WorldAO /D "DIRECTIONS=$dirs" /Fo "loader/fnvvr/worldao_$tier.cso" $source
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          foreach ($name in 'filter','composite') {
-            $entry = @{ filter='BilateralPS'; composite='CompositePS' }[$name]
+          foreach ($name in 'filter','composite','scale') {
+            $entry = @{ filter='BilateralPS'; composite='CompositePS'; scale='ScaleScenePS' }[$name]
             & $fxc.FullName /nologo /O3 /T ps_3_0 /E $entry /Fo "loader/fnvvr/worldao_$name.cso" $source
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -109,7 +109,7 @@ jobs:
         run: |
           cd dist
           test ! -e Data
-          for name in low medium high filter composite; do
+          for name in low medium high filter composite scale; do
             test -s "fnvvr/worldao_$name.cso"
           done
           file fnvvr/openxr_loader.dll | grep 'PE32 .*Intel 80386'

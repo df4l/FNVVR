@@ -109,6 +109,27 @@ namespace dxvk {
   }
 
 
+  void VrGameSettings::actorShadows(int count) {
+    // Capture after the normal startup fixes. Default restores the two
+    // budgets independently, including any differing interior/exterior values.
+    static int previous=-1;
+    if (count==previous || !hasName(Values[0]) ||
+        !hasName(ActorBudgets[0]) || !hasName(ActorBudgets[1])) return;
+    auto enabled=Values[0];
+    static const int original=*reinterpret_cast<const uint8_t*>(VrGame::SettingDrawShadows+VrGame::SettingValue);
+    static const int originalCounts[]={
+      *reinterpret_cast<const int32_t*>(VrGame::SettingActorShadowCountInt+VrGame::SettingValue),
+      *reinterpret_cast<const int32_t*>(VrGame::SettingActorShadowCountExt+VrGame::SettingValue)};
+    for (unsigned i=0;i<2;++i) {
+      auto budget=ActorBudgets[i];
+      budget.intValue=count<0 ? originalCounts[i] : count;
+      write(budget);
+    }
+    enabled.intValue=count<0 ? original : int(count>0);
+    write(enabled);
+    previous=count;
+  }
+
   void VrGameSettings::apply() {
     bool exitFixed = fixAudioThreadExit();
 

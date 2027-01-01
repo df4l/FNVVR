@@ -367,6 +367,8 @@ namespace dxvk {
      *
      * See VrPerformanceMode: the world's decals are hidden while it is on.
      */
+    void setGraphics(const VrGraphics& graphics) { m_pendingGraphics=graphics; }
+
     void setPerformanceMode(bool enabled) {
       m_performanceMode.setEnabled(enabled);
     }
@@ -396,6 +398,10 @@ namespace dxvk {
     bool               m_showPreview;
     VrPanelConfig      m_panelConfig;
 
+    VrSceneScale m_sceneScale;
+    VrGraphics m_graphics, m_pendingGraphics;
+    VrExtent m_outputSize={};
+    unsigned m_outputStep=4;
     Com<IDirect3DTexture9> m_eyeTextures[VrEyeCount];
     std::unique_ptr<VrPreviewWindow> m_preview;
 

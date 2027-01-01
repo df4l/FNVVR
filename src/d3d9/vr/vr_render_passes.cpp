@@ -284,6 +284,9 @@ namespace dxvk {
     uintptr_t result = g_renderPasses->runScene(
       [&] { return original(main, nullptr, a, b, c, d); });
 
+    if (g_renderPasses->m_inWorld && g_renderPasses->m_sceneFinish)
+      g_renderPasses->m_sceneFinish();
+
     // The second argument is the game's bRenderHands, a bool. Without it,
     // the first-person pass does not run.
     if (!(b & 0xFF) && g_renderPasses->m_beforeFirstPerson)
