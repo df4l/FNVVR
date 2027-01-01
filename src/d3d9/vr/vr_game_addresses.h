@@ -13,6 +13,29 @@ namespace dxvk {
    * and in findings/hud.md for the HUD.
    */
   namespace VrGame {
+    // Steam 1.4.0.525. Bound call lookups to individual functions (PC
+    // symbol extents from momusdigital/fnv_decomp 25c25ec, build/units.json).
+    namespace Stealth {
+      struct Range { uintptr_t start; size_t length; };
+      constexpr Range Hud          {0x7732D0, 733};
+      constexpr Range Projectile   {0x9BBEF0, 1399};
+      constexpr Range HitMe        {0x89A760, 11898};
+      constexpr Range Health       {0x898650, 415};
+      constexpr Range Explosion    {0x9C3190, 1938};
+      constexpr Range Kill         {0x89D900, 7128};
+      constexpr Range Unpack       {0x87B990, 5312};
+      constexpr uintptr_t SetBase  = 0x575690;
+      constexpr uintptr_t SetHit   = 0x8A52C0;
+      constexpr uintptr_t ClearHit = 0x8A5300;
+      constexpr uintptr_t Queue    = 0x87AFF0;
+      constexpr uintptr_t Reaction = 0x8B87A0;
+      constexpr uintptr_t Witness  = 0x967160;
+      constexpr uintptr_t Detect   = 0x973710;
+      constexpr uintptr_t Lists    = 0x11E0E80;
+      constexpr uintptr_t Shooter  = 0xFC;
+      constexpr uintptr_t Caution  = 0x5F8;
+      constexpr uintptr_t Murder   = 0xC4;
+    }
 
     /** Call to Main::Swap in the main loop's frame function, after the game logic */
     constexpr uintptr_t SwapCallSite = 0x0086EDE8;
