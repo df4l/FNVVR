@@ -53,6 +53,8 @@ namespace dxvk {
      */
     static bool companionWheelShown();
 
+    static void* barterOnTop();
+    static bool focusBarter(void* menu, int focus, int tab);
     static bool dialogueOnTop();
     static uint32_t menuToken();
     static const VrPointerState& current();

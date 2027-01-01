@@ -188,6 +188,42 @@ namespace dxvk {
     return token;
   }
 
+  void* VrMenuCursor::barterOnTop() {
+    using TopFn = bool (__cdecl*)(uint32_t);
+    static const bool known = VrGameMemory::matches(VrGame::IsTopMenu,
+      VrGame::IsTopMenuPrologue, sizeof(VrGame::IsTopMenuPrologue))
+      && VrGameMemory::readable(VrGame::BarterInstance, sizeof(void*));
+    if (!known || !reinterpret_cast<TopFn>(VrGame::IsTopMenu)(VrGame::BarterMenuId))
+      return nullptr;
+    auto menu = *reinterpret_cast<void* const*>(VrGame::BarterInstance);
+    if (!menu || !VrGameMemory::readable(uintptr_t(menu), VrGame::BarterActiveList + sizeof(void*)))
+      return nullptr;
+    // Validate the native handler by its top-menu check. Some UI mods
+    // wrap the menu vtable while retaining the original game handler.
+    static const bool handler = [] {
+      if (!VrGameMemory::readable(VrGame::BarterGamepad, 64)) return false;
+      for (uintptr_t offset=0; offset+5<=64; ++offset) {
+        uintptr_t target = 0;
+        if (VrGameMemory::callTarget(VrGame::BarterGamepad+offset, &target)
+            && target == VrGame::IsTopMenu) return true;
+      }
+      return false;
+    }();
+    return handler ? menu : nullptr;
+  }
+
+  bool VrMenuCursor::focusBarter(void* menu, int focus, int tab) {
+    using Action = bool (__thiscall*)(void*, int, int);
+    auto dispatch = reinterpret_cast<Action>(VrGame::BarterGamepad);
+    auto list = uintptr_t(menu) + (focus == 13 ? VrGame::BarterSellList : VrGame::BarterBuyList);
+    if (field<uintptr_t>(menu, VrGame::BarterActiveList) != list)
+      dispatch(menu, focus, 1);
+    // An empty side can refuse focus. Never scroll the opposite list.
+    if (field<uintptr_t>(menu, VrGame::BarterActiveList) != list) return false;
+    if (tab) dispatch(menu, tab, 1);
+    return true;
+  }
+
   bool VrMenuCursor::dialogueOnTop() {
     using TopFn = bool (__cdecl*)(uint32_t);
     static const bool found = VrGameMemory::matches(VrGame::IsTopMenu,

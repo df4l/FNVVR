@@ -33,6 +33,14 @@ the previous tab or the right grip for the next tab. In the Pip-Boy inventory,
 hold the right grip (the game's RB input) and use the left stick to assign a
 highlighted item to a hotkey slot.
 
+## Barter
+
+Use the left stick for your inventory and the right stick for the vendor.
+Move horizontally to change categories and vertically to scroll. Hold to
+repeat. The last stick moved controls the single highlight. Press A to
+select or X to offer. Lasers and grip tabs are disabled on this screen.
+Quantity prompts use the usual menu controls.
+
 ## Trigger and grip sensitivity
 
 The triggers press at 55% of their travel and release at 40%. The grips press at

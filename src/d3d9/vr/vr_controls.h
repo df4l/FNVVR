@@ -436,6 +436,7 @@ namespace dxvk {
     VrPointerSurfaceState       m_pointerSurfaceState;
     bool                        m_hotKeyWheelShown = false;
     bool                        m_dialogueShown = false;
+    VrBarterNavigation          m_barter;
     bool                        m_laserXHeld = false;
     bool                        m_loggedDialogueTurn = false;
     bool                        m_companionWheelShown = false;

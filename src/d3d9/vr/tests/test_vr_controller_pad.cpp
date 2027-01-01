@@ -312,3 +312,71 @@ TEST_CASE(barter_gets_fresh_x_even_with_dialogue_underneath) {
     CHECK(!pad.leftTrigger);
   }
 }
+
+TEST_CASE(barter_each_stick_routes_both_axes_to_its_own_list) {
+  for (int hand : {0,1}) {
+    for (float sign : {-1.f,1.f}) {
+      VrBarterNavigation nav;
+      VrActionState a;
+      auto& stick = hand ? a.turn : a.move;
+      stick = {sign,.2f};
+      auto step = nav.update(a,.014f);
+      CHECK(step.focus == (hand ? 14 : 13));
+      CHECK(step.tab == (sign < 0 ? 4 : 3));
+      CHECK(!step.row);
+      stick = {.2f,sign};
+      step = nav.update(a,.014f);
+      CHECK(step.focus == (hand ? 14 : 13));
+      CHECK(!step.tab);
+      CHECK(step.row == (sign < 0 ? VrGamepadButton::DpadDown : VrGamepadButton::DpadUp));
+      auto pad = vrComputePadState(a,VrInputContext::Menu,nullptr);
+      CHECK(!pad.buttons && !pad.thumbLeftX && !pad.thumbLeftY && !pad.thumbRightX && !pad.thumbRightY);
+    }
+  }
+}
+
+TEST_CASE(barter_new_stick_wins_without_bouncing_back) {
+  VrBarterNavigation nav;
+  VrActionState a;
+  a.move.y = 1;
+  CHECK(nav.update(a,.014f).focus == 13);
+  a.move.y = a.turn.y = 1;
+  CHECK(!nav.update(a,.014f).row);
+  a.move.y = a.turn.y = 1;
+  CHECK(nav.update(a,.014f).focus == 14);
+  for (int i=0;i<60;++i) {
+    a.move.y = 1;
+    CHECK(!nav.update(a,.014f).focus);
+  }
+  nav.update(a,.014f);
+  a.move.x = 1;
+  CHECK(nav.update(a,.014f).focus == 13);
+}
+
+TEST_CASE(barter_single_selection_and_offer_ignore_navigation) {
+  for (auto button : {VrAction::MenuSelect,VrAction::MenuAlternate}) {
+    VrActionState a;
+    VrBarterNavigation nav;
+    a.setPressed(button,true);
+    a.setPressed(VrAction::MenuLeftTrigger,true);
+    a.setPressed(VrAction::MenuNext,true);
+    a.move.y = a.turn.x = 1;
+    CHECK(!nav.update(a,.014f).focus);
+    auto pad = vrComputePadState(a,VrInputContext::Menu,nullptr);
+    CHECK(pad.buttons == (button == VrAction::MenuSelect ? VrGamepadButton::A : VrGamepadButton::X));
+    CHECK(!pad.leftTrigger);
+  }
+}
+
+TEST_CASE(barter_hold_repeats_and_deadzone_stops) {
+  VrBarterNavigation nav;
+  VrActionState a;
+  int pulses=0;
+  for (int i=0;i<72;++i) {
+    a.turn.y = -1;
+    if (nav.update(a,1.f/72).row) ++pulses;
+  }
+  CHECK(pulses >= 6 && pulses <= 9);
+  a.move.x = .18f;
+  CHECK(!nav.update(a,.02f).focus);
+}

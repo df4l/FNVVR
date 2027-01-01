@@ -1089,6 +1089,14 @@ namespace dxvk {
     constexpr uintptr_t IsRenderedMenuOnTop        = 0x00707B30;
     constexpr uintptr_t GetMenuTile                = 0x00A09030;
     constexpr uint32_t  MessageMenuId              = 0x3E9;
+    // 1.4.0.525 BarterMenu::UpdateLists populates +A8 from the
+    // player and +D8 from the vendor. DoGamepad changes the active list.
+    constexpr uint32_t BarterMenuId = 0x41D;
+    constexpr uintptr_t BarterInstance = 0x011D8FA4;
+    constexpr uintptr_t BarterGamepad = 0x0072F4B0;
+    constexpr uintptr_t BarterSellList = 0xA8;
+    constexpr uintptr_t BarterBuyList = 0xD8;
+    constexpr uintptr_t BarterActiveList = 0x108;
     constexpr uint32_t  DialogMenuId               = 1009;
     constexpr uint32_t  QuantityMenuId             = 0x3F8;
     constexpr uint32_t  ComputersMenuId            = 0x423;
