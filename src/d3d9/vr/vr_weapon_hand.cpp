@@ -908,7 +908,23 @@ namespace dxvk {
       heading = aim.yaw;
       pitch   = aim.pitch;
     } else if (handAimed) {
-      VrHeadAngles aim = vrComputeAimAngles(g_weaponHand->m_aimDirection);
+      // PiP precedes the animation pass. That pass can move ProjectileNode
+      // before Create runs. Keep the current muzzle for collisions, but use
+      // the direction the player actually saw through this weapon's reticle.
+      auto& hand = *g_weaponHand;
+      bool scoped = hand.m_scopesEnabled && hand.m_hasScopeLens
+                 && hand.m_scopeKind == VrOpticKind::Scope
+                 && hand.m_scopeShot.matches(weapon) && hand.m_scopeForm == weapon;
+      VrHeadAngles aim = vrComputeAimAngles(scoped ? hand.m_scopeShot.forward : hand.m_aimDirection);
+      if (hand.m_hasScopeLens && hand.m_scopeKind == VrOpticKind::Scope && hand.m_scopeShotLogs < 40) {
+        ++hand.m_scopeShotLogs;
+        VrHeadAngles barrel = vrComputeAimAngles(hand.m_aimDirection);
+        constexpr float deg = 57.2957795f;
+        Logger::info(str::format("VR: PiP shot source=", scoped ? "reticle" : "barrel",
+          " barrel-minus-source deg(right,up)=",
+          std::remainder(barrel.yaw - aim.yaw, 6.28318531f) * deg, ",", (aim.pitch - barrel.pitch) * deg,
+          " spread deg(right,up)=", spreadHeading * deg, ",", -spreadPitch * deg));
+      }
 
       x = muzzle.x;
       y = muzzle.y;
@@ -1236,6 +1252,8 @@ namespace dxvk {
     lens.eyepiece.forward  = { rotation.m[0][0], rotation.m[1][0], rotation.m[2][0] };
     lens.eyepiece.up       = { rotation.m[0][1], rotation.m[1][1], rotation.m[2][1] };
     lens.eyepiece.right    = { rotation.m[0][2], rotation.m[1][2], rotation.m[2][2] };
+    if (m_scopeKind == VrOpticKind::Scope && !vrAlignScopeAxes(lens.eyepiece))
+      return false;
     lens.halfWidth         = m_scopeHalfWidth;
     lens.halfHeight        = m_scopeHalfHeight;
     lens.rectangular       = m_scopeRectangular;
@@ -1365,6 +1383,7 @@ namespace dxvk {
       ? toWorld(placement.objective)
       : readVector(muzzle, VrGame::ObjectWorldTranslation);
 
+    m_scopeForm        = form;
     m_scopeEyepiece    = vrPointToHand(hand, eyepiece);
     m_scopeObjective   = vrPointToHand(hand, objective);
     m_scopeRotation    = vrTranspose(vrCameraRotation(hand)) * axes;

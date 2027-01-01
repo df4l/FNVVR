@@ -279,6 +279,32 @@ namespace dxvk {
   }
 
 
+  bool vrAlignScopeAxes(VrGameCameraPose& pose) {
+    // Animated nodes can contain scale and shear. The ray through UV (.5,.5)
+    // must be perpendicular to both axes used to project the reticle.
+    VrVector3 right = cross(pose.forward, pose.up);
+    float f = vrLength(pose.forward);
+    float r = vrLength(right);
+    if (!(f > 1e-5f && r > 1e-5f && std::isfinite(f) && std::isfinite(r)))
+      return false;
+    pose.forward = pose.forward * (1.0f / f);
+    pose.right = right * (1.0f / r);
+    pose.up = cross(pose.right, pose.forward);
+    return true;
+  }
+
+
+  bool vrScopeCentreVisible(const VrScopeLens& lens, const VrGameCameraPose& eye) {
+    if (lens.kind != VrOpticKind::Scope || !(lens.halfWidth > 0 && lens.halfHeight > 0))
+      return false;
+    VrVector3 delta = lens.eyepiece.position - eye.position;
+    float x = vrDot(delta, lens.eyepiece.right) / lens.halfWidth;
+    float y = vrDot(delta, lens.eyepiece.up) / lens.halfHeight;
+    return vrDot(delta, lens.eyepiece.forward) > 0.01f
+        && (lens.rectangular ? std::abs(x) <= 1 && std::abs(y) <= 1 : x*x + y*y <= 1);
+  }
+
+
   VrGameCameraPose vrComputeScopeCamera(const VrScopeLens& lens) {
     VrGameCameraPose camera = lens.eyepiece;
     camera.position = lens.objective;

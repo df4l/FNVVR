@@ -267,6 +267,11 @@ namespace dxvk {
      */
     bool scopeLens(VrScopeLens& lens) const;
 
+    void clearScopeShot() { m_scopeShot = {}; }
+    void recordScopeShot(const VrVector3& direction) {
+      m_scopeShot = { m_scopeForm, direction };
+    }
+
     /**
      * \brief Turns the scopes on, or off
      *
@@ -867,6 +872,9 @@ namespace dxvk {
     // Muzzle relative to the first-person root, its rotation, and the
     // direction the hand pointed, when the weapon was last drawn in the hand
     // The scope in the frame of the hand holding the weapon, see scopeLens
+    VrScopeShot      m_scopeShot;
+    const uint8_t*   m_scopeForm = nullptr;
+    unsigned         m_scopeShotLogs = 0;
     bool             m_hasScopeLens = false;
     VrVector3        m_scopeEyepiece;
     VrVector3        m_scopeOtherEyepiece;

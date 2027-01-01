@@ -10,6 +10,20 @@
 
 namespace dxvk {
 
+  // A single PiP view shared by both eyes. Never carry it over a failed render.
+  struct VrScopeShot {
+    const void* weapon = nullptr;
+    VrVector3 forward = {};
+
+    bool matches(const void* form) const {
+      return weapon && weapon == form;
+    }
+  };
+
+  bool vrAlignScopeAxes(VrGameCameraPose& pose);
+  bool vrScopeCentreVisible(const struct VrScopeLens& lens, const VrGameCameraPose& eye);
+
+
   /**
    * \brief A scope on the weapon in the game world
    *

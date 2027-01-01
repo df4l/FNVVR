@@ -1524,6 +1524,8 @@ namespace dxvk {
     constexpr float RadiansPerDegree   = 3.14159265f / 180.0f;
 
     m_scopeVisible = false;
+    if (m_weaponHand)
+      m_weaponHand->clearScopeShot();
 
     // The game's menu mode follows the Pip-Boy's state by a frame
     if (!m_scopeRender || !m_scopesEnabled || state != VrGameStateKind::InGame || !m_hasReference
@@ -1544,8 +1546,14 @@ namespace dxvk {
     // Without an eye at the eyepiece the lens is a dark glass, and costs no render
     bool seen = false;
 
-    for (uint32_t eye = 0; eye < VrEyeCount; eye++)
-      seen |= vrScopeLensShowsImage(m_scopeLens, eyeInGame(views[eye]), views[eye].fov);
+    bool centreVisible = false;
+    for (uint32_t eye = 0; eye < VrEyeCount; eye++) {
+      auto pose = eyeInGame(views[eye]);
+      if (vrScopeLensShowsImage(m_scopeLens, pose, views[eye].fov)) {
+        seen = true;
+        centreVisible |= vrScopeCentreVisible(m_scopeLens, pose);
+      }
+    }
 
     VrEquippedScope equipped;
 
@@ -1611,7 +1619,8 @@ namespace dxvk {
     if (m_repeatedPasses)
       m_repeatedPasses->beginRepeat();
 
-    m_scopeRender->render(main);
+    if (m_scopeRender->render(main) && centreVisible)
+      m_weaponHand->recordScopeShot(camera.forward);
 
     if (m_repeatedPasses)
       m_repeatedPasses->endRepeat();
