@@ -12,7 +12,6 @@ namespace dxvk {
       return *reinterpret_cast<const T*>(object+offset);
     }
 
-    constexpr unsigned TriangleBudget = 48000;
 
     float boneRadius(const char* name) {
       if (!name || std::strncmp(name,"Bip01 ",6)) return 0;
@@ -32,29 +31,53 @@ namespace dxvk {
   }
 
   void VrAoScene::update(VrVector3 eye, int resolution, float farEnd) {
-    m_budget = farEnd > 0 ? TriangleBudget / 4 : TriangleBudget;
-    const float oldPitch = grid.pitch;
+    if (pending) return;
+    auto& batch=m_worker.job;
+    batch.bones.clear();
+    batch.shapes.clear();
+    m_budget = farEnd > 0 ? 8000 : 16000;
     auto root = read<uintptr_t>(VrGame::ShadowSceneNodes,0);
-    const auto oldOrigin = grid.origin;
-    const int oldSide = grid.side;
-    bool moved = grid.begin(eye,resolution,farEnd);
-    if (oldPitch != grid.pitch || oldSide != grid.side || root != m_root) m_cache.clear();
-    else if (moved) {
-      for (auto& pair : m_cache) {
-        Mesh& mesh=pair.second;
-        size_t size=mesh.cells.size();
-        grid.rebase(mesh.cells,oldOrigin);
-        mesh.refresh |= mesh.clipped || size!=mesh.cells.size();
-      }
-    }
-    m_root = root;
+    batch.oldOrigin=grid.origin;
+    batch.grid.begin(eye,resolution,farEnd,false);
+    batch.moved=batch.grid.origin.x!=grid.origin.x || batch.grid.origin.y!=grid.origin.y
+             || batch.grid.origin.z!=grid.origin.z;
     auto player = read<uintptr_t>(VrGame::Player,0);
+    auto cell=player ? read<uintptr_t>(player,VrGame::RefParentCellOffset) : 0;
+    if (grid.pitch!=batch.grid.pitch || grid.side!=batch.grid.side || root!=m_root || cell!=m_cell) {
+      m_cache.clear();
+      m_scan=0;
+    }
+    m_root=root;
+    m_cell=cell;
     m_hands = player ? read<uintptr_t>(player,VrGame::PlayerFirstPersonRoot) : 0;
     m_nodes = m_triangles = 0;
     stats={};
     // Never bake moving actors or physics objects into the slow cascade.
-    stats.groups=vrVisitCells(farEnd<=0,[&](uintptr_t node){visit(node,0);},farEnd>0);
-    if (!stats.shapes && farEnd<=0) {
+    // Static cell groups can reuse their sparse stamps between inspections.
+    // Always read actors and moving objects fresh. Never follow cached pointers.
+    bool rescan=farEnd>0 || batch.moved || m_incomplete || m_cache.empty() || m_scan%6==0;
+    ++m_scan;
+    m_incomplete=false;
+    m_reusedGroups.clear();
+    stats.groups=vrVisitCells(farEnd<=0,[&](uintptr_t node,bool fixed){
+      if (fixed && !rescan) {
+        m_reusedGroups.insert(node);
+        return;
+      }
+      m_staticGroup=fixed ? node : 0;
+      visit(node,0);
+    },farEnd>0);
+    m_staticGroup=0;
+    for (auto& pair:m_cache) {
+      auto& shape=pair.second;
+      if (!shape.seen && shape.group && m_reusedGroups.count(shape.group)) {
+        batch.shapes.push_back(&shape);
+        shape.seen=true;
+        ++stats.shapes;
+        ++stats.decoded;
+      }
+    }
+    if (!stats.shapes && farEnd<=0 && stats.groups==0) {
       m_nodes=0;
       visit(root,0);
     }
@@ -65,6 +88,8 @@ namespace dxvk {
         ++it;
       }
     }
+    pending=true;
+    m_worker.submit(grid);
   }
 
   void VrAoScene::visit(uintptr_t obj, unsigned depth) {
@@ -74,7 +99,7 @@ namespace dxvk {
     auto bound=read<uintptr_t>(obj,VrGame::ObjectWorldBound);
     if (depth && bound) {
       float radius=read<float>(bound,12);
-      if (radius>0 && !grid.overlaps(read<VrVector3>(bound,0),radius)) return;
+      if (radius>0 && !m_worker.job.grid.overlaps(read<VrVector3>(bound,0),radius)) return;
     }
     if (vrMeshKind(obj,VrGame::NiNodeRtti)) {
       auto node=obj;
@@ -82,13 +107,17 @@ namespace dxvk {
       if (radius>0) {
         auto joint=read<VrVector3>(node,VrGame::ObjectWorldTranslation);
         stats.actors=true;
-        grid.sphere(joint,radius);
+        m_worker.job.bones.push_back({joint,{},radius,0});
         // Link neighbouring joints without bridging unrelated attachments.
         auto parent=read<uintptr_t>(node,VrGame::ObjectParent);
         if (parent) {
           float other=boneRadius(read<const char*>(parent,VrGame::ObjectName));
           auto start=read<VrVector3>(parent,VrGame::ObjectWorldTranslation);
-          if (other>0) grid.limb(start,joint,std::min(other,radius));
+          if (other>0) {
+            auto& bone=m_worker.job.bones.back();
+            bone.parent=start;
+            bone.link=std::min(other,radius);
+          }
         }
       }
       auto children=read<const uintptr_t*>(node,VrGame::NodeChildren);
@@ -119,31 +148,33 @@ namespace dxvk {
     auto t=read<std::array<float,13>>(obj,VrGame::ObjectWorldRotation);
     auto& entry=m_cache[obj];
     if (entry.seen) return;
+    entry.group=m_staticGroup;
     bool same = entry.data==data && entry.points==points && entry.indices==indices
-             && entry.count==triangles && entry.transform==t;
-    if (same && (!entry.refresh || m_triangles>=m_budget)) {
+             && entry.vertices==count && entry.count==triangles && entry.transform==t;
+    if (same && ((!entry.refresh && !(m_worker.job.moved && entry.clipped)) || m_triangles>=m_budget)) {
       ++stats.decoded;
-      grid.stamp(entry.cells);
+      if (entry.refresh || (m_worker.job.moved && entry.clipped)) m_incomplete=true;
+      m_worker.job.shapes.push_back(&entry);
       entry.seen=true;
       return;
     }
 
     // Budget new or moved geometry only. Never reuse stale positions.
-    if (m_triangles>=m_budget) return;
+    if (m_triangles>=m_budget) { m_incomplete=true; return; }
     m_triangles+=triangles;
     bool clipped=false;
-    auto& cells=entry.cells;
-    cells.clear();
+    auto& pointsCopy=entry.triangles;
+    pointsCopy.clear();
+    pointsCopy.reserve(size_t(triangles)*3);
     if (!vrReadTriangles(data,type,count,points,triangles,indices,t,m_positions,
-      [&](VrVector3 p) { clipped |= !grid.overlaps(p,0); },
+      [&](VrVector3 p) { clipped |= !m_worker.job.grid.overlaps(p,0); },
       [&](unsigned a,unsigned b,unsigned c) {
-        if (cells.size()<131072)
-          grid.triangle(m_positions[a],m_positions[b],m_positions[c],cells);
+        pointsCopy.push_back(m_positions[a]);
+        pointsCopy.push_back(m_positions[b]);
+        pointsCopy.push_back(m_positions[c]);
       })) { ++stats.missing; return; }
     ++stats.decoded;
-    std::sort(cells.begin(),cells.end());
-    cells.erase(std::unique(cells.begin(),cells.end()),cells.end());
-    entry.refresh=false;
+    entry.vertices=count;
     entry.clipped=clipped;
     entry.transform=t;
     entry.data=data;
@@ -151,6 +182,6 @@ namespace dxvk {
     entry.indices=indices;
     entry.count=triangles;
     entry.seen=true;
-    grid.stamp(cells);
+    m_worker.job.shapes.push_back(&entry);
   }
 }

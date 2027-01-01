@@ -145,7 +145,7 @@ namespace dxvk {
     timer->m_tickCountStart = GetTickCount();
 
     if (used.preciseStep)
-      Logger::info("VR: The game's frame step is the real frame time (timer fix of the New Vegas Tick Fix)");
+      Logger::info("VR: Native game timer follows paced display intervals with real-time drift correction");
 
     if (used.havokPerFrame)
       Logger::info("VR: Havok steps once per frame while the game runs faster than its fMaxTime setting");
@@ -165,7 +165,7 @@ namespace dxvk {
 
     if (m_config.preciseStep && m_hasLastUpdate && !keepsGameStep()
      && field<float>(timer, VrGame::TimerFixedStep) == 0.0f) {
-      double stepMs = vrGameTimerStepMs(realMs);
+      double stepMs = m_display.step(realMs);
 
       // The update takes a fixed step without rounding or sleeping. The
       // field is cleared again so the game never sees it set.
@@ -175,6 +175,7 @@ namespace dxvk {
       field<float>(timer, VrGame::TimerFixedStep) = 0.0f;
       tickStep = false;
     } else if (m_config.preciseStep) {
+      m_display={};
       setHavokStep(false, 0.0);
       updatePrecise(timer);
     } else {

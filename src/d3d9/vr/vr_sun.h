@@ -4,6 +4,7 @@
 #include "vr_sun_math.h"
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace dxvk {
   class VrSun {
@@ -36,11 +37,16 @@ namespace dxvk {
     bool m_failed=false;
     float m_strength=0;
     void visit(uintptr_t object, const VrSunMap& map, unsigned level);
-    void gather(const VrSunMap& map);
+    bool gather(const VrSunMap& map);
+    VrSunBudget m_budget;
+    VrSunMap m_buildMap;
+    std::unordered_set<uintptr_t> m_seen;
+    unsigned m_build=3, m_remaining=0, m_slices=0;
+    double m_peakMs=0;
     bool render(IDirect3DDevice9* device, Cascade& cascade, UINT size);
   public:
     // Called within the opaque pass state block. Only the first eye updates maps.
-    void update(IDirect3DDevice9* device, unsigned frame, VrVector3 centre, float range, UINT size);
+    void update(IDirect3DDevice9* device, unsigned frame, VrVector3 centre, float range, UINT size, double aoMs);
     bool active() const { return m_strength>0; }
     bool bind(IDirect3DDevice9* device, VrVector3 eye, UINT size, float opacity);
   };

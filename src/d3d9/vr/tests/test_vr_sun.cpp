@@ -75,3 +75,15 @@ TEST_CASE(sun_refresh_margin_keeps_usable_maps_and_rejects_teleports) {
   CHECK(!m.covers({},{1,0,0},160));
   CHECK(!m.stale({},VrSunMap::unit({.003f,0,1}),160));
 }
+
+TEST_CASE(sun_budget_defers_optional_updates_but_keeps_coverage) {
+  VrSunBudget b;
+  b.spent(20,3.2);
+  CHECK(!b.allow(21,0,false));
+  CHECK(b.allow(21,3,true));
+  CHECK(!b.allow(26,3,false));
+  CHECK(b.allow(26,0,false));
+  CHECK(b.allow(30,4,false));
+  b.spent(31,80.);
+  CHECK(b.allow(43,0,false));
+}

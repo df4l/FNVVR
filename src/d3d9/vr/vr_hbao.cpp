@@ -331,6 +331,7 @@ namespace dxvk {
   }
 
   void VrWorldAo::beginFrame(VrVector3 centre) {
+    m_aoFrameMs=0;
     m_ready = false;
     if (!m_size) return;
     if (!std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z)) return;
@@ -342,6 +343,9 @@ namespace dxvk {
     m_sunFade={base.start*sunScale,base.end*sunScale};
     ++m_frame;
     if (!m_useAo || m_options.index[VrGraphics::Mode]==2) {
+      // Do not publish a pre-switch job after returning from Screen mode.
+      m_refresh=m_visible=m_farRefresh=m_farVisible={};
+      m_nearReady=m_farReady=false;
       m_ready=true;
       return;
     }
@@ -350,41 +354,61 @@ namespace dxvk {
     auto root=vrMeshRead<uintptr_t>(VrGame::ShadowSceneNodes,0);
     auto player=vrMeshRead<uintptr_t>(VrGame::Player,0);
     auto cell=player ? vrMeshRead<uintptr_t>(player,VrGame::RefParentCellOffset) : 0;
-    bool refresh=!m_volume || m_refresh.due(m_frame,root,cell,centre,m_scene.stats.actors);
-    if (refresh) {
-      auto start=std::chrono::steady_clock::now();
-      m_previous.swap(m_scene.grid.density);
-      m_scene.update(centre, m_size);
-      m_refresh={m_frame,root,cell,centre};
-      ++m_updates;
-      m_gridMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
-    }
-    // Coarse geometry is shared by the eyes. Stagger its updates when
-    // possible, but never reuse it across cells, teleports or range edits.
-    m_farReady = !m_farFailed && m_fade.end > m_scene.grid.blendEnd();
-    if (m_farReady) {
-      auto delta = centre - m_farRefresh.centre;
-      float travel = 3.f*m_farScene.grid.pitch;
-      unsigned age = m_frame - m_farRefresh.frame;
-      if (!m_farVolume || root!=m_farRefresh.root || cell!=m_farRefresh.cell
-       || m_farEnd!=m_fade.end || vrDot(delta,delta)>=travel*travel
-       || age>=13 || (age>=11 && !refresh)) {
-        auto start=std::chrono::steady_clock::now();
-        m_farScene.update(centre,m_size,m_fade.end);
-        m_farRefresh={m_frame,root,cell,centre};
-        m_farEnd=m_fade.end;
-        m_farReady=upload(m_farScene.grid,m_farVolume);
-        if (!m_farReady) {
-          m_farFailed=true;
-          m_farVolume=nullptr;
-          Logger::warn("VR: far AO unavailable, keeping near AO");
-        }
-        m_gridMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+    auto start=std::chrono::steady_clock::now();
+    auto valid=[&](const VrAoRefresh& r,float radius) {
+      auto delta=centre-r.centre;
+      return r.frame && r.root==root && r.cell==cell && vrDot(delta,delta)<radius*radius;
+    };
+    // A worker owns the back grid until poll succeeds. No waiting and
+    // no per-eye swaps. A stale completion is never bound to the new scene.
+    bool completed=m_scene.poll();
+    if (completed) {
+      m_visible=m_refresh;
+      if (!valid(m_visible,48.f) || m_frame-m_visible.frame>8) m_volume=nullptr;
+      else if (!m_volume || m_scene.changed) {
+        if (upload(m_scene.grid,m_volume)) ++m_uploads;
+        else m_volume=nullptr;
       }
     }
+    m_nearReady=m_volume && valid(m_visible,48.f) && m_frame-m_visible.frame<=8;
+    bool refresh=!m_scene.pending && (!m_nearReady ||
+      m_refresh.due(m_frame,root,cell,centre,m_scene.stats.actors));
+    if (refresh) {
+      m_scene.update(centre,m_size);
+      m_refresh={m_frame,root,cell,centre};
+      ++m_updates;
+    }
+
+    // Only the far worker sees the static groups. Prefer a different
+    // frame from the fine snapshot, especially during cell transitions.
+    if (m_farScene.poll()) {
+      m_farVisible=m_farRefresh;
+      m_visibleEnd=m_farEnd;
+      if (!valid(m_farVisible,4.f*m_farScene.grid.pitch) || m_visibleEnd!=m_fade.end)
+        m_farVolume=nullptr;
+      else if ((!m_farVolume || m_farScene.changed) && !upload(m_farScene.grid,m_farVolume)) {
+        m_farFailed=true;
+        m_farVolume=nullptr;
+        Logger::warn("VR: far AO unavailable, keeping near AO");
+      }
+    }
+    bool useFar=m_nearReady && !m_farFailed && m_fade.end>m_scene.grid.blendEnd();
+    m_farReady=useFar && m_farVolume && m_visibleEnd==m_fade.end
+      && valid(m_farVisible,4.f*m_farScene.grid.pitch);
+    unsigned age=m_frame-m_farRefresh.frame;
+    if (useFar && !m_farScene.pending && (!refresh || age>=16) &&
+        (!m_farReady || age>=12 || !valid(m_farRefresh,2.f*m_farScene.grid.pitch))) {
+      m_farScene.update(centre,m_size,m_fade.end);
+      m_farRefresh={m_frame,root,cell,centre};
+      m_farEnd=m_fade.end;
+    }
+    m_aoFrameMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+    m_aoPeakMs=std::max(m_aoPeakMs,m_aoFrameMs);
+    m_gridMs+=m_aoFrameMs;
+    m_ready=true;
     if (m_frame == 1 || m_frame == 90 || !(m_frame % 900)) {
       const auto& field = m_scene.grid.density;
-      auto filled = std::count_if(field.begin(),field.end(),[](uint8_t v){ return v != 0; });
+      auto filled = m_scene.filled;
       Logger::info(str::format("VR: world AO x", m_options.strength(), " AO fade ",
         m_fade.start, " to ", m_fade.end, " sun fade ", m_sunFade.start, " to ", m_sunFade.end, " units, occupied cells ", filled, "/", field.size(),
         ", far pitch ",m_farReady ? m_farScene.grid.pitch : 0.f,
@@ -392,22 +416,10 @@ namespace dxvk {
         ", groups ",m_scene.stats.groups,", opaque ",m_scene.stats.shapes,", unsupported ",m_scene.stats.unsupported,
         ", missing buffers ",m_scene.stats.missing,", decoded ",m_scene.stats.decoded,
         ", completed eye passes in previous window ", m_draws,
-        ", volume updates ",m_updates,", uploads ",m_uploads,", CPU ms/update ",m_gridMs/std::max(1u,m_updates)));
-      m_gridMs=0;
+        ", volume updates ",m_updates,", uploads ",m_uploads,", main ms/update ",m_gridMs/std::max(1u,m_updates),", main peak ms ",m_aoPeakMs));
+      m_aoPeakMs=m_gridMs=0;
       m_updates=m_uploads=0;
       m_draws = 0;
-    }
-    const auto& grid = m_scene.grid;
-    if (!refresh || (m_volume && m_previous==grid.density)) {
-      m_ready=true;
-      return;
-    }
-    m_ready = upload(grid,m_volume);
-    if (m_ready) ++m_uploads;
-    else {
-      Logger::warn("VR: world AO upload failed, retrying next frame");
-      m_volume=nullptr;
-      m_refresh={};
     }
   }
 
@@ -495,7 +507,7 @@ namespace dxvk {
       m_device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
       m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xffffffffu);
       m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
-      if (m_sunSize) m_sun.update(m_device,m_frame,m_centre,m_sunFade.end,m_sunSize);
+      if (m_sunSize) m_sun.update(m_device,m_frame,m_centre,m_sunFade.end,m_sunSize,m_aoFrameMs);
       if (!m_useAo && !m_sun.active()) return true;
       if (FAILED(m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1))) return false;
       for (DWORD i = 0; i < 2; ++i) {
@@ -509,7 +521,8 @@ namespace dxvk {
       }
       const auto& grid = m_scene.grid;
       const auto position = *reinterpret_cast<const VrVector3*>(uintptr_t(camera) + VrGame::ObjectWorldTranslation);
-      bool volume=m_useAo && m_options.index[VrGraphics::Mode]!=2;
+      bool volume=m_useAo && m_nearReady && m_options.index[VrGraphics::Mode]!=2;
+      bool useAO=m_useAo && (volume || m_options.index[VrGraphics::Mode]!=1);
       const auto eye = volume ? grid.local(position) : VrVector3{};
       float step = 1.0f / float(m_size);
       // Furthest possible receiver in the volume. A conservative sphere
@@ -534,11 +547,11 @@ namespace dxvk {
         v[0],v[1],v[2],0,
         v[4],v[5],v[6],0,
         v[8],v[9],v[10],0,
-        m_fade.start, m_fade.end, m_useAo ? m_options.strength() : 0.f, float(m_options.index[VrGraphics::Mode]),
+        m_fade.start, m_fade.end, useAO ? m_options.strength() : 0.f, volume ? float(m_options.index[VrGraphics::Mode]) : 2.f,
         position.x-m_centre.x, position.y-m_centre.y, position.z-m_centre.z, maxZ
       };
       if (FAILED(m_device->SetPixelShaderConstantF(0, constants, 10))) return false;
-      if (m_useAo) {
+      if (useAO) {
         // Keep the coarse volume separate from the three sunlight samplers.
         float cascade[] = {farEye.x,farEye.y,farEye.z,distant ? 1.f/coarse.pitch : 0.f,
           distant ? 1.f/coarse.side : 0.f, distant ? grid.blendEnd() : 1.f,0,0};

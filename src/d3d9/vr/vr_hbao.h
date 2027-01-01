@@ -62,7 +62,10 @@ namespace dxvk {
     bool m_farReady = false, m_farFailed = false;
     bool upload(const VrAoGrid& grid, Com<IDirect3DVolumeTexture9>& texture);
     VrAoRefresh m_refresh;
-    std::vector<uint8_t> m_previous;
+    VrAoRefresh m_visible, m_farVisible;
+    float m_visibleEnd=0;
+    bool m_nearReady=false;
+    double m_aoFrameMs=0, m_aoPeakMs=0;
     unsigned m_updates=0, m_uploads=0;
     double m_gridMs=0;
     VrSun m_sun;

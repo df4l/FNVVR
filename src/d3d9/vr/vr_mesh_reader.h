@@ -71,7 +71,7 @@ namespace dxvk {
       for (unsigned i:{3u,4u,2u,0u}) {
         if ((staticOnly && (i==4 || i==0)) || (!i && !actors) || !children[i]) continue;
         ++groups;
-        visit(children[i]);
+        visit(children[i],i==3 || i==2);
       }
     };
     cell(current);
@@ -83,7 +83,7 @@ namespace dxvk {
         for (unsigned i=0;i<side*side;++i) if (cells[i]!=current) cell(cells[i]);
       }
     }
-    if (!groups && !staticOnly) visit(vrMeshRead<uintptr_t>(tes,VrGame::TesObjectRoot));
+    if (!groups && !staticOnly) visit(vrMeshRead<uintptr_t>(tes,VrGame::TesObjectRoot),false);
     return groups;
   }
 

@@ -1,5 +1,6 @@
 #include "test.h"
 #include "../vr_ao_grid.h"
+#include "../vr_ao_worker.h"
 #include "../vr_mesh_positions.h"
 #include <algorithm>
 #include <cmath>
@@ -251,4 +252,44 @@ TEST_CASE(world_ao_far_wall_and_live_distance_change) {
   CHECK(g.pitch>old);
   CHECK(sample(g,{1500,0,0})==0);
   CHECK(!g.begin({},1024,2400));
+}
+
+
+TEST_CASE(world_ao_worker_publishes_only_complete_snapshots) {
+  VrAoShape wall;
+  VrAoGrid shown;
+  VrAoWorker worker;
+  wall.triangles={{-24,-24,0},{24,-24,0},{0,24,0}};
+  auto& batch=worker.job;
+  batch.shapes.push_back(&wall);
+  for(int i=0;i<4;i++) {
+    batch.oldOrigin=shown.origin;
+    batch.grid.begin({i>=2 ? 64.f : 0.f,0,0},512,0,false);
+    batch.moved=i==2;
+    if (i==3) batch.bones.push_back({{64,0,40},{},9,0});
+    worker.submit(shown);
+    if (i) CHECK(sample(shown,{0,0,0})==255);
+    auto limit=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+    while (!worker.take()) {
+      if(std::chrono::steady_clock::now()>limit) { CHECK(false); return; }
+      std::this_thread::yield();
+    }
+    CHECK(batch.changed==(i!=1));
+    std::swap(shown,batch.grid);
+    CHECK(sample(shown,{0,0,0})==255);
+    CHECK(sample(shown,{64,0,40})==(i==3 ? 255 : 0));
+    CHECK(wall.triangles.empty());
+  }
+}
+
+TEST_CASE(world_ao_worker_shutdown_with_queued_copy) {
+  VrAoShape shape;
+  VrAoGrid shown;
+  for(int i=0;i<8;i++) {
+    VrAoWorker worker;
+    worker.job.grid.begin({},512,0,false);
+    worker.job.shapes.push_back(&shape);
+    worker.submit(shown);
+  }
+  CHECK(shown.density.empty());
 }

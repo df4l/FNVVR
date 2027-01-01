@@ -817,6 +817,9 @@ namespace dxvk {
     VrD3D9Bridge::beginFrame(m_device, m_backend);
     m_paced = timing.paced;
     countFrame(timing);
+    if (m_gameTimer)
+      m_gameTimer->displayPeriod(state==VrGameStateKind::InGame && timing.paced && timing.shouldRender
+        ? double(timing.predictedPeriod)*1.e-6 : 0.);
     showOcclusionPluginNotice(state);
 
     if (!timing.shouldRender) {
@@ -1085,6 +1088,7 @@ namespace dxvk {
     VrD3D9Bridge::beginFrame(m_device, m_backend);
     m_paced = timing.paced;
     countFrame(timing);
+    if (m_gameTimer) m_gameTimer->displayPeriod(0.);
     // Answers of the world's last frames age while it is not drawn
     if (m_occlusion)
       m_occlusion->endFrame();

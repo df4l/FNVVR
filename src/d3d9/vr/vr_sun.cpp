@@ -33,11 +33,12 @@ namespace dxvk {
     m_candidates.push_back({geom,radius});
   }
 
-  void VrSun::gather(const VrSunMap& map) {
-    m_vertices.clear();
+  bool VrSun::gather(const VrSunMap& map) {
+    // Revisit live roots each slice. Keep copied vertices and numeric IDs,
+    // never dereference a previous frame's candidate pointers.
     m_candidates.clear();
     m_nodes=0;
-    vrVisitCells(false,[&](uintptr_t node){visit(node,map,0);});
+    vrVisitCells(false,[&](uintptr_t node,bool){visit(node,map,0);});
     if (m_candidates.empty()) {
       m_nodes=0;
       visit(m_root,map,0);
@@ -52,8 +53,16 @@ namespace dxvk {
         it=m_cache.erase(it);
       } else ++it;
     }
-    unsigned budget=240000;
+    auto start=std::chrono::steady_clock::now();
+    auto& budget=m_remaining;
+    unsigned processed=0;
     for (auto item : m_candidates) {
+      if (!budget) break;
+      if (m_seen.count(item.object)) continue;
+      if (processed && (processed>=128 || (processed%4==0 &&
+          std::chrono::steady_clock::now()-start>=std::chrono::microseconds(1250)))) return false;
+      ++processed;
+      m_seen.insert(item.object);
       auto data=vrMeshRead<uintptr_t>(item.object,VrGame::GeometryModelData);
       if (!data) continue;
       auto type=vrMeshType(data);
@@ -102,6 +111,7 @@ namespace dxvk {
       }
       if (!budget) break;
     }
+    return true;
   }
 
   bool VrSun::render(IDirect3DDevice9* d, Cascade& c, UINT size) {
@@ -147,13 +157,15 @@ namespace dxvk {
     return true;
   }
 
-  void VrSun::update(IDirect3DDevice9* d, unsigned frame, VrVector3 centre, float range, UINT size) {
+  void VrSun::update(IDirect3DDevice9* d, unsigned frame, VrVector3 centre, float range, UINT size, double aoMs) {
     if (m_failed || frame==m_frame) return;
     m_frame=frame;
     m_strength=0;
     if (frame==90 || frame%900==0) {
       Logger::info(str::format("VR: sun size ",size,", map rebuilds ",m_rebuilds,
-        ", active frames ",m_rendered,", CPU ms/rebuild ",m_rebuildMs/std::max(1u,m_rebuilds)));
+        ", active frames ",m_rendered,", CPU ms/rebuild ",m_rebuildMs/std::max(1u,m_rebuilds),
+        ", slices ",m_slices,", CPU peak ms/slice ",m_peakMs));
+      m_slices=0; m_peakMs=0;
       m_rebuilds=m_rendered=0;
       m_rebuildMs=0;
     }
@@ -171,6 +183,8 @@ namespace dxvk {
     if (root!=m_root || world!=m_world) {
       for (auto& c:m_maps) c.stamp=0;
       m_next=0;
+      m_build=3;
+      m_budget={};
       m_cache.clear();
       m_cachedVertices=0;
     }
@@ -187,22 +201,42 @@ namespace dxvk {
     unsigned urgent=3;
     for (unsigned i=0;i<3;i++)
       if (!m_maps[i].stamp || !m_maps[i].map.covers(centre,sun,radii[i])) urgent=i;
-    for (unsigned j=0;j<3;j++) {
-      unsigned i=urgent<3 ? urgent : (m_next+j)%3;
+    if (m_build<3 && (!m_buildMap.covers(centre,sun,radii[m_build]) ||
+        (urgent<3 && urgent>m_build))) m_build=3;
+    bool permitted=m_budget.allow(frame,aoMs,urgent==2);
+    for (unsigned j=0;permitted && j<3;j++) {
+      unsigned i=m_build<3 ? m_build : urgent<3 ? urgent : (m_next+j)%3;
       auto& c=m_maps[i];
-      if (urgent==3 && (frame<c.retry || (frame-c.stamp<540 && !c.map.stale(centre,sun,radii[i])))) continue;
+      if (m_build==3 && urgent==3 && (frame<c.retry || (frame-c.stamp<540 && !c.map.stale(centre,sun,radii[i])))) continue;
       auto start=std::chrono::steady_clock::now();
-      VrSunMap next;
-      next.setup(centre,sun,radii[i],size);
-      gather(next);
+      auto charge=[&] {
+        double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+        m_budget.spent(frame,ms);
+        m_peakMs=std::max(m_peakMs,ms);
+        m_rebuildMs+=ms;
+        ++m_slices;
+      };
+      if (m_build==3) {
+        m_build=i;
+        m_buildMap.setup(centre,sun,radii[i],size);
+        m_vertices.clear();
+        m_seen.clear();
+        m_remaining=240000;
+      }
+      if (!gather(m_buildMap)) {
+        charge();
+        break;
+      }
+      m_build=3;
       // Do not clear a usable map on a transient streaming miss.
       if (m_vertices.empty() && c.stamp && c.map.covers(centre,sun,radii[i])
           && frame-c.stamp<600) {
+        charge();
         c.retry=frame+30;
         m_next=(i+1)%3;
         break;
       }
-      c.map=next;
+      c.map=m_buildMap;
       bool ok=render(d,c,size);
       d->SetDepthStencilSurface(nullptr);
       d->SetRenderState(D3DRS_ZENABLE,FALSE);
@@ -217,7 +251,7 @@ namespace dxvk {
       if (!c.stamp || (m_vertices.empty() && frame-c.stamp>=180)) Logger::info(str::format("VR: sun cascade ",i," size ",size,
         " radius ",radii[i]," nodes ",m_nodes," candidates ",m_candidates.size()," triangles ",m_vertices.size()/3));
       ++m_rebuilds;
-      m_rebuildMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+      charge();
       c.stamp=frame;
       c.retry=0;
       m_next=(i+1)%3;

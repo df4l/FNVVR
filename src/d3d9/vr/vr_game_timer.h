@@ -6,6 +6,7 @@
 #include "../../util/util_time.h"
 
 #include "vr_game_timer_stats.h"
+#include "vr_game_timer_step.h"
 
 namespace dxvk {
 
@@ -51,6 +52,10 @@ namespace dxvk {
 
     ~VrGameTimer();
 
+    void displayPeriod(double ms) {
+      if (m_config.preciseStep) m_display.sample(ms);
+    }
+
     /**
      * \brief Redirects the main loop's timer update
      * \returns \c nullptr if the executable is not the supported version
@@ -61,6 +66,7 @@ namespace dxvk {
 
     explicit VrGameTimer(const VrGameTimerConfig& config);
 
+    VrDisplayClock m_display;
     VrGameTimerConfig m_config;
     VrGameTimerStats  m_stats;
 

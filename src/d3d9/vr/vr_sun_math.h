@@ -4,6 +4,17 @@
 #include <cmath>
 
 namespace dxvk {
+  struct VrSunBudget {
+    // Limit sustained CPU time as well as work in an individual slice.
+    unsigned next=0;
+    bool allow(unsigned frame, double aoMs, bool missingFar) const {
+      return missingFar || (frame>=next && (aoMs<1.5 || frame-next>=4));
+    }
+    void spent(unsigned frame,double ms) {
+      next=frame+unsigned(std::clamp(std::ceil(ms/.55),2.,12.));
+    }
+  };
+
   struct VrSunDirection {
     VrVector3 light={};
     unsigned missing=0;
