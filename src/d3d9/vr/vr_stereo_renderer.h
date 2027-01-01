@@ -611,6 +611,7 @@ namespace dxvk {
     // misses frames
     std::unique_ptr<VrManualReload> m_manualReload;
     high_resolution_clock::time_point m_manualReloadTime;
+    bool m_reloadOwnsGrip = false;
 
     // What a grabbed living actor does, used by m_physicsGrab
     std::unique_ptr<VrNpcReaction> m_npcReaction;

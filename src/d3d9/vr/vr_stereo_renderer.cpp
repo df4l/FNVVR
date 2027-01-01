@@ -949,8 +949,9 @@ namespace dxvk {
     updateHolster(input, state);
     updateQuickWheel(input, state);
     updateConsumables(input, state, dt);
-    updateWeaponHand(input, state, modelCamera, dt);
+    // Resolve reload contacts before applying support to the weapon pose.
     updateManualReload(input, state, dt);
+    updateWeaponHand(input, state, modelCamera, dt);
     updateAmmoChoice(input, state);
     updateMeleeSwing(input, state, dt);
     updatePunches(input, state, dt);
@@ -2027,7 +2028,7 @@ namespace dxvk {
 
     // The left hand is free unless it holds the weapon, arms a grenade or
     // reloads
-    bool leftFree = !(m_weaponHand && m_weaponHand->leftHandOnWeapon())
+    bool leftFree = !m_reloadOwnsGrip && !(m_weaponHand && m_weaponHand->leftHandOnWeapon())
       && !(m_handThrow && m_handThrow->throwsWithHand())
       && !(m_manualReload && m_manualReload->leftHandBusy());
 
@@ -2097,8 +2098,7 @@ namespace dxvk {
 
 
   bool VrStereoRenderer::leftGripOnWeapon(const VrInputState& input) const {
-    // A left hand holding an object keeps it off the weapon
-    return input.hasActions && input.actions.isPressed(VrAction::TwoHandGrip)
+    return !m_reloadOwnsGrip && input.hasActions && input.actions.isPressed(VrAction::TwoHandGrip)
       && !(m_physicsGrab && m_physicsGrab->holds(VrHand::Left));
   }
 
@@ -2133,8 +2133,11 @@ namespace dxvk {
       hands.head         = &head;
       hands.rightHand    = &rightHand;
       hands.leftHand     = &leftHand;
-      hands.leftOnWeapon = leftGripOnWeapon(input);
-      hands.grip         = input.actions.isPressed(VrAction::Magazine);
+      hands.leftOnWeapon = m_weaponHand && m_weaponHand->leftHandOnWeapon();
+      hands.grip         = input.actions.isPressed(VrAction::TwoHandGrip)
+        && !hands.leftOnWeapon && !(m_physicsGrab && m_physicsGrab->holds(VrHand::Left))
+        && !(m_consumables && m_consumables->busy())
+        && !(m_handThrow && m_handThrow->throwsWithHand());
       hands.pressButton  = m_controls.weaponButtonPressed();
     }
 
@@ -2159,6 +2162,13 @@ namespace dxvk {
     }
 
     VrReloadEvents events = m_manualReload->updateHands(hands);
+
+    // Keep a completed insertion or break action from turning into a
+    // support or physics grab until the player releases the same squeeze.
+    m_reloadOwnsGrip = hands.grip && (m_reloadOwnsGrip || m_manualReload->leftHandBusy()
+      || events.magazine != VrMagazineEvent::None || events.action != VrBreakEvent::None
+      || events.round != VrRoundEvent::None || events.rack != VrRackEvent::None
+      || events.lock != VrLockEvent::None);
 
     switch (events.magazine) {
       case VrMagazineEvent::Ejected:
@@ -2356,7 +2366,7 @@ namespace dxvk {
     bool consuming = m_consumables && m_consumables->busy();
     busy[uint32_t(VrHand::Right)] = m_rightHandAtPipBoy || m_holster.atHolster()
       || (m_quickWheel && m_quickWheel->isOpen()) || consuming;
-    busy[uint32_t(VrHand::Left)] = consuming || (m_handThrow && m_handThrow->throwsWithHand())
+    busy[uint32_t(VrHand::Left)] = m_reloadOwnsGrip || consuming || (m_handThrow && m_handThrow->throwsWithHand())
       || (m_manualReload && m_manualReload->leftHandBusy())
       || (m_weaponHand && m_weaponHand->leftHandOnWeapon());
 

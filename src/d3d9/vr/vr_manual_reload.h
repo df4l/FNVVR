@@ -43,7 +43,7 @@ namespace dxvk {
     const VrGameCameraPose* leftHand  = nullptr;
     /// The left hand holds or supports the weapon
     bool                    leftOnWeapon = false;
-    /// The magazine action (the left trigger) is held
+    /// The left grip is held
     bool                    grip = false;
     /// Where the magazine sits in the weapon, in the right hand's frame
     /// (VrWeaponHand::magazineWell), or \c nullptr without a magazine
@@ -157,7 +157,7 @@ namespace dxvk {
    * keeps the game's jam.
    *
    * Phase 5b (findings/reload.md §8.8): a break action is opened and closed
-   * with the left trigger near its barrel, see VrBreakHand. Opening it
+   * with the left grip near its barrel, see VrBreakHand. Opening it
    * throws its shells out (the clip is emptied, which loses no round, and
    * clears a jam); while it is open it does not fire. Its shells are taken
    * behind the back and pushed into the open breech as a magazine is,

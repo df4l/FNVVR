@@ -147,7 +147,7 @@ jobs:
           cp RELEASE_NOTES_RU.md dist/
           cp LICENSE dist/LICENSE-FNVVR.txt
           (cd dist && zip -qr ../FNVVR-OpenXR-Win32.zip .)
-          gh release create fnvvr-vr-1.0.7 --target "$GITHUB_SHA" \
-            --title "FNVVR 1.0.7 — солнечные тени и настройки графики VR" \
+          gh release create fnvvr-vr-1.0.8 --target "$GITHUB_SHA" \
+            --title "FNVVR 1.0.8 — перезарядка на Grip, тени и меню VR" \
             --notes-file RELEASE_NOTES_RU.md \
             FNVVR-OpenXR-Win32.zip

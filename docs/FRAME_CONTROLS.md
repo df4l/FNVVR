@@ -13,9 +13,9 @@ game actions only work during gameplay, and menu actions only work in menus.
 | Right stick | Turn; hold downward to open the quick wheel, move the right hand to an item and release to use it |
 | Right stick click | V.A.T.S. |
 | Right trigger | Attack |
-| Left trigger | Manual magazine handling: take the magazine out, reach behind the left shoulder for a new one, then guide it into the weapon |
+| Left trigger | Operate thrown weapon devices |
 | Right grip | Grab; holster/draw near the right hip or right shoulder, depending on weapon; switch the Pip-Boy light near the left forearm |
-| Left grip | Support the weapon with both hands; a free hand can grab world objects |
+| Left grip | Hold to handle magazines, rounds, slides, bolts and break actions. Reach behind the left shoulder for ammunition. Release to let go. Elsewhere, support the weapon or grab world objects. |
 | A | Activate |
 | B | Jump |
 | X | Reload weapons without manual magazine handling; cycle ammunition while holding a magazine in the left hand; activate a prompt shown at the left hand |

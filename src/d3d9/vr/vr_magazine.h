@@ -187,7 +187,7 @@ namespace dxvk {
     /// The weapon in the right hand has a magazine, and the left hand is
     /// tracked and free (not on the weapon)
     bool             active = false;
-    /// The magazine action (the left trigger) is held
+    /// The left grip is held
     bool             grip = false;
     /// A press of the trigger does not take the magazine out: it is nearer
     /// the weapon's rack, see VrRackHand
@@ -245,12 +245,12 @@ namespace dxvk {
   /**
    * \brief Follows the magazine of the weapon in the right hand
    *
-   * The left trigger pressed near the magazine, or below it along the way it
+   * The left grip pressed near the magazine, or below it along the way it
    * comes out, takes it out: it slides along
    * its well with the hand, and comes free past the mouth of the well or
    * when the hand moves across it. It stays in the hand while the trigger is
    * held. Let go of, it disappears. With no magazine in the weapon, the
-   * left trigger pressed behind the back takes a new one if rounds are left.
+   * left grip pressed behind the back takes a new one if rounds are left.
    * A magazine in the hand brought near the way into the well enters it
    * at its mouth,
    * and goes in once it is pushed home. Only a press of the trigger takes a
@@ -379,7 +379,7 @@ namespace dxvk {
     /// The weapon in the right hand is loaded round by round, and the left
     /// hand is tracked and free (not on the weapon)
     bool             active = false;
-    /// The magazine action (the left trigger) is held
+    /// The left grip is held
     bool             grip = false;
     /// The loading port is closed (a revolver's gate): no round goes in
     bool             closed = false;
@@ -428,7 +428,7 @@ namespace dxvk {
   /**
    * \brief Follows the left hand loading a weapon round by round
    *
-   * The left trigger pressed behind the back takes a handful of rounds if
+   * The left grip pressed behind the back takes a handful of rounds if
    * the inventory holds any beyond the clip. Its round brought to the
    * entrance of the loading port and held there, the rounds go in at the
    * rhythm of the game's own loading animation, one coming to its place
@@ -525,7 +525,7 @@ namespace dxvk {
     /// The weapon in the right hand has a rack part, and the left hand is
     /// tracked, free (not on the weapon) and holds no magazine
     bool      active = false;
-    /// The magazine action (the left trigger) is held
+    /// The left grip is held
     bool      grip = false;
     /// A press of the trigger does not take the rack part: it is nearer the
     /// magazine, see VrMagazineHand
@@ -560,7 +560,7 @@ namespace dxvk {
   /**
    * \brief Follows the rack part of the weapon in the right hand
    *
-   * The left trigger pressed near the rack part, or along the way it is
+   * The left grip pressed near the rack part, or along the way it is
    * pulled back, takes it: it follows the hand back along its way, up to
    * its travel. Let go of, or left sideways, it goes home by itself, and
    * chambers a round if it was pulled back all the way. It is taken
@@ -638,7 +638,7 @@ namespace dxvk {
     /// The weapon in the right hand is a break action, and the left hand is
     /// tracked and free (not on the weapon)
     bool      active = false;
-    /// The magazine action (the left trigger) is held
+    /// The left grip is held
     bool      grip = false;
     /// A press of the trigger does not work the action: the hand holds
     /// shells
@@ -664,7 +664,7 @@ namespace dxvk {
   /**
    * \brief Follows the action of a break action in the right hand
    *
-   * The left trigger pressed near the barrel, from the breech forward,
+   * The left grip pressed near the barrel, from the breech forward,
    * breaks the action open, and pressed there again closes it. Only a
    * press works it: holding the trigger while the hand moves does nothing.
    */
@@ -727,7 +727,7 @@ namespace dxvk {
     /// The weapon in the right hand has a lock over its magazine, and the
     /// left hand is tracked and free (not on the weapon)
     bool      active = false;
-    /// The magazine action (the left trigger) is held
+    /// The left grip is held
     bool      grip = false;
     /// A press of the trigger does not take the lock: the hand holds a
     /// magazine, the weapon has none, or the magazine is nearer
@@ -760,7 +760,7 @@ namespace dxvk {
    * \brief Follows the lock over the magazine of the weapon in the right
    *    hand
    *
-   * The left trigger pressed near the lock, from its pivot to twice the
+   * The left grip pressed near the lock, from its pivot to twice the
    * distance to its middle, takes it: it turns with the hand about its axis,
    * up to the angle of the game's reload animation. Turned most of the way it
    * is open, and back most of the way it is shut again. Let go of, it
