@@ -140,6 +140,7 @@ namespace dxvk {
 
 
   void vrParseOptions(const std::string& text, VrOptions& options) {
+    bool hasAO=false, hasSun=false;
     size_t position = 0;
 
     while (position <= text.size()) {
@@ -186,9 +187,15 @@ namespace dxvk {
         const auto& entry=VrGraphics::entries[i];
         if (name!=lower(entry.ini)) continue;
         for (unsigned j=0;j<entry.count;j++)
-          if (lower(value)==lower(entry.names[j])) options.graphics.index[i]=j;
+          if (lower(value)==lower(entry.names[j])) {
+            options.graphics.index[i]=j;
+            hasAO |= i==VrGraphics::AoDistance;
+            hasSun |= i==VrGraphics::SunDistance;
+          }
       }
     }
+    if (hasSun && !hasAO)
+      options.graphics.index[VrGraphics::AoDistance]=options.graphics.index[VrGraphics::SunDistance];
   }
 
 

@@ -70,7 +70,7 @@ namespace dxvk {
     bool m_ready = false;
     bool m_warned = false;
     VrVector3 m_centre;
-    VrAoRange m_fade;
+    VrAoRange m_fade, m_sunFade;
     unsigned m_frame = 0, m_draws = 0;
   };
 

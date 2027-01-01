@@ -5,7 +5,7 @@
 
 namespace dxvk {
   struct VrGraphics {
-    enum Key : unsigned { Output, Ao, Mode, Strength, Sun, Darkness, Distance, Actors, Count };
+    enum Key : unsigned { Output, Ao, Mode, Strength, AoDistance, Sun, Darkness, SunDistance, Actors, Count };
     struct Entry {
       const char* ini;
       const char* label;
@@ -18,9 +18,10 @@ namespace dxvk {
       {"AOQuality","AO quality",0,5,{"Launcher","Off","512","1024","2048"}},
       {"AOMode","AO source",0,3,{"Hybrid","Geometry","Screen"}},
       {"AOStrength","AO strength",3,6,{"0.5x","1x","2x","3x","4x","5x"}},
+      {"AODistance","AO distance",0,6,{"Launcher","50%","75%","150%","200%","300%"}},
       {"SunQuality","Sun shadows",0,5,{"Launcher","Off","512","1024","2048"}},
       {"SunDarkness","Sun shadow strength",2,6,{"15%","30%","42%","55%","70%","85%"}},
-      {"ShadowDistance","Sun / AO distance",0,6,{"Launcher","50%","75%","150%","200%","300%"}},
+      {"ShadowDistance","Sun distance",0,6,{"Launcher","50%","75%","150%","200%","300%"}},
       {"ActorShadows","NPC shadows",0,6,{"Default","Off","1","2","4","6"}}
     };
     std::array<unsigned,Count> index={};
@@ -43,9 +44,9 @@ namespace dxvk {
       constexpr float values[]={.15f,.30f,.42f,.55f,.70f,.85f};
       return values[index[Darkness]];
     }
-    float distance() const {
+    float distance(Key key) const {
       constexpr float values[]={1,.5f,.75f,1.5f,2,3};
-      return values[index[Distance]];
+      return values[index[key]];
     }
     VrExtent output(VrExtent base, VrExtent limit={}) const {
       constexpr unsigned steps[]={50,65,80,90,100,110,125};

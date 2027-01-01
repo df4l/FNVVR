@@ -283,7 +283,8 @@ TEST_CASE(graphics_launcher_and_invalid_overrides) {
   CHECK(g.quality(VrGraphics::Ao,1024)==0);
   CHECK(g.quality(VrGraphics::Sun,0)==2048);
   CHECK(g.index[VrGraphics::Mode]==1);
-  CHECK_NEAR(g.distance(),2.f,1e-5);
+  CHECK_NEAR(g.distance(VrGraphics::SunDistance),2.f,1e-5);
+  CHECK_NEAR(g.distance(VrGraphics::AoDistance),2.f,1e-5);
 }
 
 TEST_CASE(graphics_one_output_control_drives_world_and_headset) {
@@ -320,4 +321,18 @@ TEST_CASE(graphics_npc_budget_is_independent_of_sunlight) {
   vrParseOptions("ActorShadows=4\nSunQuality=Off",o);
   CHECK(o.graphics.actors()==4);
   CHECK(o.graphics.quality(VrGraphics::Sun,2048)==0);
+}
+
+TEST_CASE(independent_ao_and_sun_ranges) {
+  VrOptions o;
+  vrParseOptions("ShadowDistance=150%",o);
+  CHECK_NEAR(o.graphics.distance(VrGraphics::AoDistance),1.5f,1e-5);
+  vrParseOptions("AODistance=50%\nShadowDistance=300%",o);
+  VrOptions saved;
+  vrParseOptions(vrFormatOptions(o),saved);
+  CHECK_NEAR(saved.graphics.distance(VrGraphics::AoDistance),.5f,1e-5);
+  CHECK_NEAR(saved.graphics.distance(VrGraphics::SunDistance),3.f,1e-5);
+  vrParseOptions("ShadowDistance=75%\nAODistance=200%",o);
+  CHECK_NEAR(o.graphics.distance(VrGraphics::AoDistance),2.f,1e-5);
+  CHECK_NEAR(o.graphics.distance(VrGraphics::SunDistance),.75f,1e-5);
 }

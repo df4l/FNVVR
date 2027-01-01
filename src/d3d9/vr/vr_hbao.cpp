@@ -335,9 +335,11 @@ namespace dxvk {
     if (!m_size) return;
     if (!std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z)) return;
     m_centre = centre;
-    m_fade = shadowRange();
-    m_fade.start*=m_options.distance();
-    m_fade.end*=m_options.distance();
+    auto base=shadowRange();
+    float aoScale=m_options.distance(VrGraphics::AoDistance);
+    float sunScale=m_options.distance(VrGraphics::SunDistance);
+    m_fade={base.start*aoScale,base.end*aoScale};
+    m_sunFade={base.start*sunScale,base.end*sunScale};
     ++m_frame;
     if (!m_useAo || m_options.index[VrGraphics::Mode]==2) {
       m_ready=true;
@@ -383,8 +385,8 @@ namespace dxvk {
     if (m_frame == 1 || m_frame == 90 || !(m_frame % 900)) {
       const auto& field = m_scene.grid.density;
       auto filled = std::count_if(field.begin(),field.end(),[](uint8_t v){ return v != 0; });
-      Logger::info(str::format("VR: world AO x", m_options.strength(), " shadow fade ",
-        m_fade.start, " to ", m_fade.end, " units, occupied cells ", filled, "/", field.size(),
+      Logger::info(str::format("VR: world AO x", m_options.strength(), " AO fade ",
+        m_fade.start, " to ", m_fade.end, " sun fade ", m_sunFade.start, " to ", m_sunFade.end, " units, occupied cells ", filled, "/", field.size(),
         ", far pitch ",m_farReady ? m_farScene.grid.pitch : 0.f,
         ", far decoded ",m_farReady ? m_farScene.stats.decoded : 0u,
         ", groups ",m_scene.stats.groups,", opaque ",m_scene.stats.shapes,", unsupported ",m_scene.stats.unsupported,
@@ -493,7 +495,7 @@ namespace dxvk {
       m_device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
       m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xffffffffu);
       m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
-      if (m_sunSize) m_sun.update(m_device,m_frame,m_centre,m_fade.end,m_sunSize);
+      if (m_sunSize) m_sun.update(m_device,m_frame,m_centre,m_sunFade.end,m_sunSize);
       if (!m_useAo && !m_sun.active()) return true;
       if (FAILED(m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1))) return false;
       for (DWORD i = 0; i < 2; ++i) {
@@ -561,6 +563,8 @@ namespace dxvk {
            || !pass(m_surface[1-i].ptr(), m_ao[i].ptr(), m_filter.ptr(), m_size, m_size)) return false;
         }
       }
+      float sunFade[]={m_sunFade.start,m_sunFade.end,0,0};
+      if (FAILED(m_device->SetPixelShaderConstantF(25,sunFade,1))) return false;
       if (!m_sun.bind(m_device,position,m_sunSize,m_options.darkness())) return false;
       // Multiply RGB in place. Keep the game's HDR alpha untouched.
       m_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);

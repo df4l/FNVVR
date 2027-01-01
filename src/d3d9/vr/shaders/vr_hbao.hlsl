@@ -12,7 +12,7 @@ float4 eyeCell : register(c4); // camera in grid cells, reciprocal side
 float4 worldX : register(c5);
 float4 worldY : register(c6);
 float4 worldZ : register(c7);
-float4 shadowFade : register(c8); // start, end, strength
+float4 aoFade : register(c8); // start, end, strength
 float4 eyeOffset : register(c9);  // world offset from stereo midpoint
 float4 axis : register(c3);      // bilateral filter direction in UV
 
@@ -117,14 +117,14 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     float3 world = toWorld(p);
     float distanceToHead = length(world + eyeOffset.xyz);
     float stored = min(p.z, 65000.0);
-    [branch] if (p.z <= 0 || distanceToHead >= shadowFade.y)
+    [branch] if (p.z <= 0 || distanceToHead >= aoFade.y)
         return float4(1,stored,0,1);
 
     float3 cell = eyeCell.xyz + world / projection.w;
     float3 edge = min(cell, rcp(eyeCell.w) - cell);
     float margin = min(edge.x,min(edge.y,edge.z));
     // Geometry mode has no screen contribution outside the volume.
-    [branch] if (shadowFade.w==1 && coarseEye.w==0 && margin<=6.0)
+    [branch] if (aoFade.w==1 && coarseEye.w==0 && margin<=6.0)
         return float4(1,stored,0,1);
 
     float3 dx = tangentAt(uv,p,float2(pixel.x,0));
@@ -138,9 +138,9 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     n *= (dot(n,p)>0 ? -1.0 : 1.0) * rsqrt(n2);
 
     float occ = 0;
-    [branch] if (shadowFade.w!=1) occ = contacts(uv,p,n,footprint);
+    [branch] if (aoFade.w!=1) occ = contacts(uv,p,n,footprint);
 
-    [branch] if (shadowFade.w!=2) {
+    [branch] if (aoFade.w!=2) {
         float3 wn = normalize(toWorld(n));
         // Radial blend about the stereo midpoint, independent of grid snaps.
         float blend = coarseEye.w>0 ? smoothstep(0.65*coarseScale.y,coarseScale.y,distanceToHead) : 0;
@@ -152,8 +152,8 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
         [branch] if (blend>0) geom = lerp(geom,coarseAO(world,wn),blend);
         occ = max(occ,geom);
     }
-    float fade = saturate((shadowFade.y-distanceToHead)/max(shadowFade.y-shadowFade.x,1e-5));
-    float obscurance = min(0.95,min(0.30,0.65*occ) * shadowFade.z);
+    float fade = saturate((aoFade.y-distanceToHead)/max(aoFade.y-aoFade.x,1e-5));
+    float obscurance = min(0.95,min(0.30,0.65*occ) * aoFade.z);
     return float4(1.0 - fade*obscurance,stored,0,1);
 }
 
@@ -182,6 +182,7 @@ float4 BilateralPS(float2 uv : TEXCOORD0) : COLOR0 {
 sampler2D sunNear : register(s3);
 sampler2D sunMid : register(s4);
 sampler2D sunFar : register(s5);
+float4 sunFade : register(c25);
 float4 sunlight : register(c10); // opacity, reciprocal resolution, split distances
 float4 nearX : register(c11);
 float4 nearY : register(c12);
@@ -216,7 +217,7 @@ float sunPCF(sampler2D mapZ, float4 p, float4 x, float4 y, float4 z, float bias)
 float sunVisibility(float2 uv, float depth) {
     float3 world = toWorld(float3(ray.xy+uv*ray.zw,1)*depth);
     float dist = length(world+eyeOffset.xyz);
-    float t = dist/max(shadowFade.y,1.e-5);
+    float t = dist/max(sunFade.y,1.e-5);
     [branch] if (t>=1) return 1;
     float4 p = float4(world,1);
     float blendA = smoothstep(sunlight.z-.02,sunlight.z,t);
@@ -228,17 +229,17 @@ float sunVisibility(float2 uv, float depth) {
         shade = lerp(shade,sunPCF(sunMid,p,midX,midY,midZ,midBias.x),blendA);
     [branch] if (blendB>0)
         shade = lerp(shade,sunPCF(sunFar,p,farX,farY,farZ,farBias.x),blendB);
-    float fade = saturate((shadowFade.y-dist)/max(shadowFade.y-shadowFade.x,1.e-5));
+    float fade = saturate((sunFade.y-dist)/max(sunFade.y-sunFade.x,1.e-5));
     return 1-sunlight.x*shade*fade;
 }
 
 // Reconstruct at eye resolution, rejecting samples across depth discontinuities.
 float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     float z = depthAt(uv);
-    [branch] if (z <= 0 || z >= shadowFade.y + length(eyeOffset.xyz)) return 1.0;
+    [branch] if (z <= 0 || z >= max(aoFade.z>0 ? aoFade.y : 0, sunlight.x>0 ? sunFade.y : 0) + length(eyeOffset.xyz)) return 1.0;
     float sun = 1;
     [branch] if (sunlight.x>0) sun = sunVisibility(uv,z);
-    [branch] if (shadowFade.z==0 || z>=eyeOffset.w) return float4(sun.xxx,1);
+    [branch] if (aoFade.z==0 || z>=eyeOffset.w) return float4(sun.xxx,1);
     z = min(z,65000.0);
     float2 pos = uv / pixel.zw - 0.5;
     float2 base = floor(pos);
