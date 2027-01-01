@@ -29,7 +29,9 @@ namespace dxvk {
       constexpr uintptr_t ClearHit = 0x8A5300;
       constexpr uintptr_t Queue    = 0x87AFF0;
       constexpr uintptr_t Reaction = 0x8B87A0;
-      constexpr uintptr_t Witness  = 0x967160;
+      constexpr Range MurderAlarm  {0x8C09E0, 1242};
+      constexpr uintptr_t MinorCrime = 0x8B7C00;
+      constexpr uintptr_t MajorCrime = 0x8B7D20;
       constexpr uintptr_t Detect   = 0x973710;
       constexpr uintptr_t Lists    = 0x11E0E80;
       constexpr uintptr_t Shooter  = 0xFC;

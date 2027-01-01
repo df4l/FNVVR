@@ -60,3 +60,16 @@ TEST_CASE(stealth_queued_deaths_consume_one_matching_event) {
   CHECK(!d.take(12, 9, 14));
   CHECK(!d.take(12, 9, 14));
 }
+
+TEST_CASE(stealth_faction_penalty_requires_a_protected_death) {
+  Context c;
+  c.begin(31, true);
+  CHECK(!c.exemptFromCrime(31));
+  c.killing = 31;
+  CHECK(c.exemptFromCrime(31));
+  CHECK(!c.exemptFromCrime(32));
+  c.killing = 0;
+  c.end();
+  CHECK(!c.exemptFromCrime(31));
+  CHECK(!c.exemptFromCrime(0));
+}

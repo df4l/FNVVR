@@ -17,7 +17,7 @@ namespace dxvk::stealth {
     using PairFn = void (__thiscall*)(Ref, Ref);
     using SingleFn = void (__thiscall*)(Ref);
     using ReactionFn = int (__thiscall*)(Ref, Ref, uint8_t*);
-    using WitnessFn = bool (__thiscall*)(Ref, Ref);
+    using CrimeFn = void (__thiscall*)(Ref, int, bool);
     using DetectFn = int (__thiscall*)(Ref, Ref, int);
     using SneakFn = bool (__thiscall*)(Ref);
 
@@ -77,7 +77,7 @@ namespace dxvk::stealth {
 
     void kill(Ref victim, Ref killer, float damage, bool protect) {
       Ref previous = state.killing;
-      state.killing = enabled && protect && killer && killer == player() ? victim : 0;
+      state.killing = enabled && protect && victim != killer && killer && killer == player() ? victim : 0;
       reinterpret_cast<KillFn>(Kill.start)(victim, killer, damage);
       state.killing = previous;
     }
@@ -119,11 +119,14 @@ namespace dxvk::stealth {
       return result;
     }
 
-    // Only the second witness query in Kill feeds AddFactionMinorCrime.
-    bool __fastcall witness(Ref p, void*, Ref victim) {
-      if (enabled && state.quiet(victim, p, player()))
-        return false;
-      return reinterpret_cast<WitnessFn>(Witness)(p, victim);
+    // Both actor helpers iterate all crime-tracking factions. Intercept
+    // before counters and infamy are applied, only at these death sites.
+    // Keep witness checks, karma and scripted reputation changes intact.
+    template<Ref original>
+    void __fastcall factionCrime(Ref victim, void*, int amount, bool modifyRep) {
+      if (enabled && state.exemptFromCrime(victim))
+        return;
+      reinterpret_cast<CrimeFn>(original)(victim, amount, modifyRep);
     }
 
     // Match exact direct calls within the verified function extent. Reject
@@ -164,7 +167,7 @@ namespace dxvk::stealth {
       {Kill, Queue, reinterpret_cast<const void*>(&enqueue)},
       {Unpack, Kill.start, reinterpret_cast<const void*>(&queuedKill)},
       {Kill, Reaction, reinterpret_cast<const void*>(&reaction)},
-      {Kill, Witness, reinterpret_cast<const void*>(&witness), 2},
+      {Kill, MinorCrime, reinterpret_cast<const void*>(&factionCrime<MinorCrime>)},
     };
     if (!locate(Hud, Detect)) {
       Logger::warn("VR: Stealth kills disabled, unknown sneak meter");
@@ -183,7 +186,13 @@ namespace dxvk::stealth {
         return;
       }
     }
+    // Normally reaction() already prevents MurderAlarm. Keep a second
+    // guard for an alarm raised synchronously by another death handler.
+    Ref major = locate(MurderAlarm, MajorCrime);
+    if (!major || !VrGameMemory::redirectCall(major, MajorCrime,
+            reinterpret_cast<const void*>(&factionCrime<MajorCrime>)))
+      Logger::warn("VR: Secondary faction crime guard unavailable");
     enabled = true;
-    Logger::info("VR: Hidden kills and live inventory explosives suppress murder alarms");
+    Logger::info("VR: Hidden kills and live inventory explosives suppress murder alarms and faction infamy");
   }
 }

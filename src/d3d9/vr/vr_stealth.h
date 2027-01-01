@@ -48,8 +48,13 @@ namespace dxvk::stealth {
     bool hit(uintptr_t victim) const {
       return victim && depth && depth <= victims.size() && victims[depth - 1] == victim;
     }
+    // killing is set only for a protected player kill, including queued
+    // kills. Never extend the exemption to the whole faction or frame.
+    bool exemptFromCrime(uintptr_t victim) const {
+      return victim && killing == victim;
+    }
     bool quiet(uintptr_t victim, uintptr_t killer, uintptr_t player) const {
-      return victim && victim != player && victim == killing && player && killer == player;
+      return exemptFromCrime(victim) && victim != player && player && killer == player;
     }
   };
 
