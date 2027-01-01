@@ -347,6 +347,15 @@ namespace dxvk {
     constexpr uintptr_t BeamUpdateSlot       = 0x0108C6D4;
     constexpr uintptr_t BeamUpdate           = 0x00979330;
     constexpr uintptr_t ProjectileShooter    = 0xFC;
+    // 32-bit JIP LN GameObjects.h Projectile and GameForms.h BGSProjectile.
+    constexpr uintptr_t ShotWeapon           = 0xF8;
+    constexpr uintptr_t ShotRange            = 0x14C;
+    constexpr uintptr_t ShotFlags            = 0xC8;
+    constexpr uintptr_t ShotPitch            = 0x24;
+    constexpr uintptr_t ShotYaw              = 0x2C;
+    constexpr uintptr_t ShotBaseFlags        = 0x60;
+    constexpr uintptr_t ShotBaseKind         = 0x62;
+    constexpr uintptr_t ShotBaseRange        = 0x6C;
     constexpr uintptr_t RefProjectileNodeSlot = 0x20C;
 
     /**

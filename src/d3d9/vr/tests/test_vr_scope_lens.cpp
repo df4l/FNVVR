@@ -603,3 +603,12 @@ TEST_CASE(scope_shot_survives_animation_but_not_weapon_change_or_reset) {
   CHECK(!shot.matches(&rifle));
   CHECK(!shot.matches(nullptr));
 }
+
+TEST_CASE(scope_launch_uses_rendered_muzzle_and_rejects_stale_poses) {
+  int weapon;
+  auto camera=vrComputeScopeCamera(northLens());
+  VrScopeShot shot { &weapon, camera.forward, camera.position };
+  CHECK(shot.closeTo(camera.position + camera.right*2.f));
+  CHECK(!shot.closeTo(camera.position + camera.right*30.f));
+  CHECK(!shot.closeTo({NAN,0,0}));
+}

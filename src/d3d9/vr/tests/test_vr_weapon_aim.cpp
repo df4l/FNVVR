@@ -615,8 +615,32 @@ TEST_CASE(recoil_burst_is_bounded_and_settles) {
     auto p = a.step(&d,1.f/72);
     CHECK((p.right>0)==(i%2 == 0));
     CHECK(p.ns <= 22000000);
-    CHECK(a.pitch.x <= .24f && a.back.x <= .045f);
+    CHECK(a.pitch.x <= .24f && a.back.x <= .065f);
   }
   for(int i=0;i<144;i++) a.step(&d,1.f/72);
   CHECK(!a.active(&d));
+}
+
+TEST_CASE(scoped_travel_preserves_special_and_longer_projectiles) {
+  CHECK_NEAR(vrScopedTravel(4000.f,1,1),300.f*VrGameUnitsPerMetre,1e-4);
+  CHECK(vrScopedTravel(4000.f,1,0)>4000.f);
+  CHECK(vrScopedTravel(0,1,0)==0);
+  CHECK(vrScopedTravel(-1,1,0)==-1);
+  CHECK(vrScopedTravel(40000,1,0)==40000);
+  for(unsigned flag : {2u,4u,1024u}) CHECK(vrScopedTravel(3000,1,flag)==3000);
+  for(unsigned kind : {2u,4u,8u,16u}) CHECK(vrScopedTravel(3000,kind,0)==3000);
+}
+
+TEST_CASE(recoil_gra_rifle_has_visible_first_frame_and_recovery) {
+  VrShotData rifle {5,false,1,20,110,1,1,1,.4f};
+  VrRecoil r;
+  r.fire(&rifle,rifle,true);
+  r.step(&rifle,1.f/72);
+  CHECK(r.pitch.x > 1.f*Pi/180.f);
+  CHECK(r.back.x > .01f);
+  for(int i=1;i<5;i++) r.step(&rifle,1.f/72);
+  CHECK(r.pitch.x > 3.f*Pi/180.f);
+  CHECK(r.back.x > .015f);
+  for(int i=0;i<144;i++) r.step(&rifle,1.f/72);
+  CHECK(!r.active(&rifle));
 }

@@ -14,6 +14,14 @@ namespace dxvk {
   struct VrScopeShot {
     const void* weapon = nullptr;
     VrVector3 forward = {};
+    VrVector3 origin = {};
+
+    // Use the entire rendered muzzle ray. Reject stale poses after a warp.
+    bool closeTo(const VrVector3& muzzle) const {
+      auto d = origin - muzzle;
+      constexpr float radius = 0.20f * VrGameUnitsPerMetre;
+      return vrDot(d,d) <= radius*radius;
+    }
 
     bool matches(const void* form) const {
       return weapon && weapon == form;

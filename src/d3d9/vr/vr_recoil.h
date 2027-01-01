@@ -82,16 +82,16 @@ namespace dxvk {
       if (d.pellets > 1 && !energy) drive *= 1.17f;
       float cycle = d.automatic ? std::min(1.f, std::sqrt(6.f / rate)) : 1.f;
       float kick = drive * bounded(inertia, 0.55f, 1.5f) * cycle;
-      omega = bounded(35.f - 8.f * power + (d.automatic ? rate : 0), 19, 52);
-      float rise = (pistol ? 5.2f : heavy ? 1.65f : 3.4f) * kick;
-      if (supported) rise *= pistol ? 0.64f : 0.52f;
+      omega = bounded(28.f - 7.f * power + (d.automatic ? rate * .65f : 0), 15, 42);
+      float rise = (pistol ? 6.4f : heavy ? 2.5f : 5.4f) * kick;
+      if (supported) rise *= pistol ? 0.72f : 0.68f;
       // Local axes follow the grip, including cant. No camera shake.
       sequence = sequence * 1664525u + 1013904223u;
       float side = float(sequence >> 8) / 8388608.f - 1.f;
       float radians = bounded(rise, 0.2f, 11.f) * 0.017453293f;
       pitch.impulse(radians, omega);
       yaw.impulse(radians * 0.16f * side, omega);
-      back.impulse(0.021f * kick * (supported ? 0.7f : 1.f), omega * 1.65f);
+      back.impulse(0.039f * kick * (supported ? 0.84f : 1.f), omega * 1.65f);
       float strength = bounded(0.09f + drive * 0.55f + motor * 0.13f, 0.18f, 1.f);
       float ms = bounded(11.f + 26.f * drive + 60.f * bounded(d.duration, 0, 0.4f),
                          10.f, std::min(85.f, 650.f / rate));
@@ -107,10 +107,11 @@ namespace dxvk {
       remaining = 0;
       VrShotPulse out = pulse;
       pulse = {};
-      dt = std::max(dt, 0.f);
+      // A missed display interval must not consume the entire visible kick.
+      dt = out.ns ? bounded(dt, 1.f/240, 1.f/30) : std::max(dt, 0.f);
       pitch.advance(dt, omega, 0.24f);
       yaw.advance(dt, omega, 0.055f);
-      back.advance(dt, omega * 1.65f, 0.045f);
+      back.advance(dt, omega * 1.65f, 0.065f);
       return out;
     }
 

@@ -271,8 +271,8 @@ namespace dxvk {
     VrShotPulse shotPulse() const { return m_shotPulse; }
 
     void clearScopeShot() { m_scopeShot = {}; }
-    void recordScopeShot(const VrVector3& direction) {
-      m_scopeShot = { m_scopeForm, direction };
+    void recordScopeShot(const VrGameCameraPose& camera) {
+      m_scopeShot = { m_scopeForm, camera.forward, camera.position };
     }
 
     /**
@@ -1064,6 +1064,9 @@ namespace dxvk {
     // Set while the game creates a projectile aimed with the hand, so that
     // its auto-aim leaves it alone
     bool             m_handAimedShot = false;
+    VrHeadAngles     m_launchAngles = {};
+    unsigned         m_ballisticLogs = 0, m_renderKickLogs = 0;
+    bool             m_logKick = false;
 
     // The thrown weapon in the hand, whether it is armed, and whether the
     // next one is to be shown

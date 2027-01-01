@@ -6,6 +6,14 @@
 
 namespace dxvk {
 
+  // Per-instance travel budget only. Keep zero/special values and longer
+  // modded ranges. Never extend explosives, grenades, beams or flame.
+  inline float vrScopedTravel(float current, unsigned kind, unsigned flags) {
+    constexpr float floorRange = 300.f * VrGameUnitsPerMetre;
+    return kind==1 && !(flags & (2u|4u|1024u)) && current>0 && current<floorRange
+      ? floorRange : current;
+  }
+
   /**
    * \brief Rotation in the game's layout
    *

@@ -1627,7 +1627,7 @@ namespace dxvk {
       m_repeatedPasses->beginRepeat();
 
     if (m_scopeRender->render(main) && centreVisible)
-      m_weaponHand->recordScopeShot(camera.forward);
+      m_weaponHand->recordScopeShot(camera);
 
     if (m_repeatedPasses)
       m_repeatedPasses->endRepeat();
