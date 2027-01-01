@@ -4,6 +4,12 @@
 
 namespace dxvk {
 
+  VrAoRange VrAoRange::fromShadows(float start, float range) {
+    if (!std::isfinite(start) || start < 0.f) start = 200.f;
+    if (!std::isfinite(range) || range < 0.f) range = 200.f;
+    return {start, start + range};
+  }
+
   bool VrAoGrid::begin(VrVector3 eye, int resolution) {
     // About 6.4 m across. Move the window in eight-cell increments.
     int n = resolution <= 512 ? 80 : resolution <= 1024 ? 112 : 144;

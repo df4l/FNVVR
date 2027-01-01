@@ -115,7 +115,7 @@ TEST_CASE(world_ao_contact_without_projected_silhouettes) {
           .7f*density(x+2.75f*u,2.75f*v,2.35f*g.pitch),
           .42f*density(x+4.f*u,4.f*v,3.f*g.pitch)});
       }
-      return .65f*sum/dirs;
+      return VrAoRange::Strength*std::min(.30f,.65f*sum/dirs);
     };
     VrAoGrid::Cells mesh;
     g.triangle({-120,-120,0},{120,-120,0},{0,120,0},mesh);
@@ -124,7 +124,7 @@ TEST_CASE(world_ao_contact_without_projected_silhouettes) {
     mesh.clear();
     g.triangle({0,-90,0},{0,90,0},{0,0,90},mesh);
     g.stamp(mesh);
-    CHECK(occlusion(-g.pitch)>.02f);
+    CHECK(occlusion(-g.pitch)>.06f);
     CHECK_NEAR(occlusion(-45),0.f,.001f);
   }
 }
@@ -137,4 +137,45 @@ TEST_CASE(world_ao_links_adjacent_bones_only) {
   g.begin({},1024);
   g.limb({-80,2,2},{84,2,2},4);
   CHECK(sample(g,{2,2,2})==0);
+}
+
+TEST_CASE(world_ao_shadow_fade_and_strength) {
+  auto fade = [](VrAoRange r, float d) {
+    return std::clamp((r.end-d)/std::max(r.end-r.start,1e-5f),0.f,1.f);
+  };
+  auto r = VrAoRange::fromShadows(3500,200);
+  CHECK_NEAR(fade(r,3400),1.f,1e-5f);
+  CHECK_NEAR(fade(r,3600),.5f,1e-5f);
+  CHECK_NEAR(fade(r,3700),0.f,1e-5f);
+  CHECK_NEAR(fade(VrAoRange::fromShadows(500,0),499),1.f,1e-5f);
+  CHECK_NEAR(fade(VrAoRange::fromShadows(500,0),500),0.f,1e-5f);
+  CHECK_NEAR(VrAoRange::fromShadows(NAN,-1).end,400.f,1e-5f);
+  CHECK_NEAR(.30f*VrAoRange::Strength,.90f,1e-5f);
+}
+
+// Scalar reference for one ray on a front-facing plane. Heights are
+// measured toward the eye in fractions of the sampling span.
+TEST_CASE(world_ao_depth_contact_rejects_detached_layers) {
+  auto ray = [](float depth, float a, float b, float c) {
+    float span = std::max(3.f*depth*.001f,std::min(18.f,depth*.045f));
+    auto smooth = [](float x) {
+      x=std::clamp(x,0.f,1.f);
+      return x*x*(3.f-2.f*x);
+    };
+    auto contact = [&](float t,float h) {
+      float x=t*(depth-h*span)/depth;
+      return std::max(0.f,h/std::sqrt(x*x+h*h)-.08f)*(1.f-smooth(std::abs(h)/t-1.f));
+    };
+    float jump=std::max({std::abs(a),std::abs(b-a),std::abs(c-b)});
+    float ramp=std::clamp((c-b-.015f)*8.f,0.f,1.f);
+    return (1.f-smooth((jump-.42f)/.4f))*ramp*
+      std::min(std::max(contact(.33f,a),contact(.67f,b)),contact(1.f,c));
+  };
+  for (float z : {120.f,600.f,3400.f,8000.f}) {
+    CHECK(ray(z,0,.2f,.5f)>.18f);
+    CHECK_NEAR(ray(z,0,0,0),0.f,1e-5f);
+    CHECK_NEAR(ray(z,0,.3f,.3f),0.f,1e-5f);
+    CHECK_NEAR(ray(z,0,0,.3f),0.f,1e-5f);
+    CHECK_NEAR(ray(z,0,1.5f,2.f),0.f,1e-5f);
+  }
 }

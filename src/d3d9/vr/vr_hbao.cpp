@@ -1,6 +1,10 @@
 #include "../d3d9_device.h"
 #include "vr_hbao.h"
 #include "vr_game_depth.h"
+#include "vr_game_addresses.h"
+#include "vr_game_memory.h"
+#include <algorithm>
+#include <cwchar>
 #include "vr_game_space.h"
 #include "vr_module_path.h"
 #include "vr_occlusion_culling.h"
@@ -15,6 +19,42 @@
 namespace dxvk {
   namespace {
     constexpr D3DFORMAT Intz = D3DFORMAT(MAKEFOURCC('I','N','T','Z'));
+
+    // Resolve once, then read the live settings once per stereo pair.
+    // Other executables fall back to the profile instead of a fixed address.
+    const float* shadowSetting(uintptr_t address, const char* key) {
+      if (!VrGameMemory::readable(address, VrGame::SettingName + sizeof(uintptr_t))) return nullptr;
+      auto name = *reinterpret_cast<const uintptr_t*>(address + VrGame::SettingName);
+      size_t length = std::strlen(key) + 1;
+      if (!VrGameMemory::readable(name,length) || std::memcmp(reinterpret_cast<const void*>(name),key,length))
+        return nullptr;
+      return reinterpret_cast<const float*>(address + VrGame::SettingValue);
+    }
+
+    float profileDistance(const wchar_t* key) {
+      wchar_t docs[MAX_PATH] = {};
+      if (FAILED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs)))
+        return 200.f;
+      std::wstring dir = std::wstring(docs) + L"\\My Games\\FalloutNV\\";
+      float result = 200.f;
+      for (auto file : {L"Fallout.ini", L"FalloutPrefs.ini", L"FalloutCustom.ini"}) {
+        wchar_t value[64] = {};
+        if (GetPrivateProfileStringW(L"Display",key,L"",value,64,(dir+file).c_str())) {
+          wchar_t* end = nullptr;
+          float parsed = std::wcstof(value,&end);
+          if (end != value && std::isfinite(parsed) && parsed >= 0) result = parsed;
+        }
+      }
+      return result;
+    }
+
+    VrAoRange shadowRange() {
+      static const float* start = shadowSetting(VrGame::SettingShadowFadeStart,"fShadowLODStartFade:Display");
+      static const float* range = shadowSetting(VrGame::SettingShadowFadeRange,"fShadowLODRange:Display");
+      static const float iniStart = start ? 0.f : profileDistance(L"fShadowLODStartFade");
+      static const float iniRange = range ? 0.f : profileDistance(L"fShadowLODRange");
+      return VrAoRange::fromShadows(start ? *start : iniStart, range ? *range : iniRange);
+    }
 
     UINT shadowSize() {
       wchar_t docs[MAX_PATH] = {};
@@ -98,7 +138,18 @@ namespace dxvk {
     m_ready = false;
     if (!m_size) return;
     if (!std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.z)) return;
+    m_centre = centre;
+    m_fade = shadowRange();
+    ++m_frame;
     m_scene.update(centre, m_size);
+    if (m_frame == 1 || m_frame == 90 || !(m_frame % 900)) {
+      const auto& field = m_scene.grid.density;
+      auto filled = std::count_if(field.begin(),field.end(),[](uint8_t v){ return v != 0; });
+      Logger::info(str::format("VR: world AO x", VrAoRange::Strength, " shadow fade ",
+        m_fade.start, " to ", m_fade.end, " units, occupied cells ", filled, "/", field.size(),
+        ", completed eye passes in previous window ", m_draws));
+      m_draws = 0;
+    }
     const auto& grid = m_scene.grid;
     UINT n = grid.side;
     D3DLOCKED_BOX box = {};
@@ -187,8 +238,8 @@ namespace dxvk {
         m_device->SetSamplerState(i, D3DSAMP_SRGBTEXTURE, FALSE);
       }
       const auto& grid = m_scene.grid;
-      const auto eye = grid.local(*reinterpret_cast<const VrVector3*>(
-          uintptr_t(camera) + VrGame::ObjectWorldTranslation));
+      const auto position = *reinterpret_cast<const VrVector3*>(uintptr_t(camera) + VrGame::ObjectWorldTranslation);
+      const auto eye = grid.local(position);
       float step = 1.0f / float(m_size);
       const auto& v = view.view;
       const float constants[] = {
@@ -199,7 +250,9 @@ namespace dxvk {
         eye.x,eye.y,eye.z,1.f/grid.side,
         v[0],v[1],v[2],0,
         v[4],v[5],v[6],0,
-        v[8],v[9],v[10],0
+        v[8],v[9],v[10],0,
+        m_fade.start, m_fade.end, VrAoRange::Strength, 0,
+        position.x-m_centre.x, position.y-m_centre.y, position.z-m_centre.z, 0
       };
       for (auto address : {D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_ADDRESSW})
         m_device->SetSamplerState(2,address,D3DTADDRESS_CLAMP);
@@ -209,7 +262,7 @@ namespace dxvk {
       m_device->SetSamplerState(2,D3DSAMP_SRGBTEXTURE,FALSE);
       m_device->SetSamplerState(2,D3DSAMP_MAXMIPLEVEL,0);
       if (FAILED(m_device->SetTexture(2, m_volume.ptr()))
-       || FAILED(m_device->SetPixelShaderConstantF(0, constants, 8))
+       || FAILED(m_device->SetPixelShaderConstantF(0, constants, 10))
        || !pass(m_surface[0].ptr(), nullptr, m_geometry.ptr(), m_size, m_size)) return false;
       m_device->SetTexture(2, nullptr);
       for (unsigned i = 0; i < 2; ++i) {
@@ -225,6 +278,7 @@ namespace dxvk {
       return pass(rt[0].ptr(), m_ao[0].ptr(), m_composite.ptr(), m_width, m_height);
     };
     bool drawn = render();
+    if (drawn) ++m_draws;
     m_device->SetTexture(0, nullptr);
     m_device->SetTexture(1, nullptr);
     for (DWORD i = 0; i < 4; ++i) if (rt[i]) m_device->SetRenderTarget(i, rt[i].ptr());

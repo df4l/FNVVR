@@ -29,6 +29,9 @@ namespace dxvk {
     Com<IDirect3DVolumeTexture9> m_volume;
     bool m_ready = false;
     bool m_warned = false;
+    VrVector3 m_centre;
+    VrAoRange m_fade;
+    unsigned m_frame = 0, m_draws = 0;
   };
 
 }

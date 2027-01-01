@@ -5,6 +5,12 @@
 
 namespace dxvk {
 
+  struct VrAoRange {
+    float start = 0, end = 0;
+    static constexpr float Strength = 3.f;
+    static VrAoRange fromShadows(float start, float range);
+  };
+
   // One world-aligned field shared by all views. Integer origins keep cell
   // boundaries fixed when the camera moves. Cell centres are at i + 0.5.
   class VrAoGrid {

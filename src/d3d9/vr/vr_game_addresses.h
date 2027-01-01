@@ -1492,6 +1492,8 @@ namespace dxvk {
     constexpr uintptr_t SettingUseBlurShader              = 0x011C7768;
     constexpr uintptr_t SettingLightEffectFadeDuration    = 0x011DB2BC;
     /// Display settings named by JIP LN and JohnnyGuitar NVSE (same addresses)
+    constexpr uintptr_t SettingShadowFadeStart            = 0x011C7568;
+    constexpr uintptr_t SettingShadowFadeRange            = 0x011C7400;
     constexpr uintptr_t SettingDrawShadows                = 0x011C74D4;
     constexpr uintptr_t SettingActorShadowCountInt        = 0x011C72D8;
     constexpr uintptr_t SettingActorShadowCountExt        = 0x011C72E4;

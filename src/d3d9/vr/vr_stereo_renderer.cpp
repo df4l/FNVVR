@@ -938,8 +938,11 @@ namespace dxvk {
     renderScope(state, main, views);
     gpuEnd(scopeGpu);
 
-    if (m_worldAo && m_worldAo->enabled())
-      m_worldAo->beginFrame(m_gameCameraPose.position);
+    if (m_worldAo && m_worldAo->enabled()) {
+      auto left = eyeInGame(views[0]).position;
+      auto right = eyeInGame(views[1]).position;
+      m_worldAo->beginFrame((left + right) * 0.5f);
+    }
 
     m_minigameDrawn = { };
 
