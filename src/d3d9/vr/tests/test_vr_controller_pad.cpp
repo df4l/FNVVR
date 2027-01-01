@@ -380,3 +380,35 @@ TEST_CASE(barter_hold_repeats_and_deadzone_stops) {
   a.move.x = .18f;
   CHECK(!nav.update(a,.02f).focus);
 }
+
+TEST_CASE(container_focus_precedes_filter_on_either_stick) {
+  for (bool right : {false,true}) {
+    VrBarterNavigation nav;
+    VrActionState actions;
+    (right ? actions.turn : actions.move).x = right ? 1.f : -1.f;
+    auto step = nav.update(actions, .014f);
+    uintptr_t target = right ? 0xC8 : 0x98;
+    uintptr_t active = right ? 0x98 : 0xC8;
+    int count = 0;
+    CHECK(vrFocusContainer(active,target,step.focus,step.tab,[&](int cmd) {
+      if (!count++) {
+        CHECK(cmd==(right ? 14 : 13));
+        active=target;
+      } else CHECK(cmd==(right ? 3 : 4));
+    }));
+    CHECK(count==2);
+  }
+}
+
+TEST_CASE(container_empty_list_cannot_scroll_or_filter_opposite_inventory) {
+  uintptr_t active=0x98;
+  for (int tab : {0,3,4}) {
+    int calls=0;
+    CHECK(!vrFocusContainer(active,0xC8,14,tab,[&](int cmd) {
+      CHECK(cmd==14);
+      ++calls;
+    }));
+    CHECK(calls==1);
+  }
+  CHECK(vrFocusContainer(active,0x98,13,0,[](int){ CHECK(false); }));
+}

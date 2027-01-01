@@ -41,6 +41,13 @@ repeat. The last stick moved controls the single highlight. Press A to
 select or X to offer. Lasers and grip tabs are disabled on this screen.
 Quantity prompts use the usual menu controls.
 
+## Containers, bodies and pickpocketing
+
+The full two-list screen uses the same stick controls as barter. Left controls
+your inventory and right controls the other inventory. Move sideways for tabs
+or vertically for items. A selects the highlighted item. X keeps its native
+action. Quick loot and quantity prompts retain their usual controls.
+
 ## Trigger and grip sensitivity
 
 The triggers press at 55% of their travel and release at 40%. The grips press at

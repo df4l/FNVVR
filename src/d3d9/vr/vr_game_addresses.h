@@ -1097,6 +1097,13 @@ namespace dxvk {
     constexpr uintptr_t BarterSellList = 0xA8;
     constexpr uintptr_t BarterBuyList = 0xD8;
     constexpr uintptr_t BarterActiveList = 0x108;
+    // ContainerMenu::UpdateLists, DoGamepad and HandleMouseover, 1.4.0.525.
+    constexpr uint32_t ContainerMenuId = 0x3F0;
+    constexpr uintptr_t ContainerInstance = 0x011D93F8;
+    constexpr uintptr_t ContainerGamepad = 0x0075D250;
+    constexpr uintptr_t ContainerPlayerList = 0x98;
+    constexpr uintptr_t ContainerOtherList = 0xC8;
+    constexpr uintptr_t ContainerActiveList = 0xF8;
     constexpr uint32_t  DialogMenuId               = 1009;
     constexpr uint32_t  QuantityMenuId             = 0x3F8;
     constexpr uint32_t  ComputersMenuId            = 0x423;

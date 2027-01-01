@@ -161,19 +161,21 @@ namespace dxvk {
     // game as that trigger while the left laser points at the panel; A
     // stays the gamepad's A away from the wheel's options.
     bool menu = m_context == VrInputContext::Menu;
-    auto barter = menu && state == VrGameStateKind::Menu && input.hasActions
-      ? VrMenuCursor::barterOnTop() : nullptr;
+    bool inventoryMenu = menu && state == VrGameStateKind::Menu && input.hasActions;
+    auto barter = inventoryMenu ? VrMenuCursor::barterOnTop() : nullptr;
+    auto container = inventoryMenu && !barter ? VrMenuCursor::containerOnTop() : nullptr;
+    bool split = barter || container;
     VrBarterStep step;
-    if (barter) {
+    if (!barter) m_barter = {};
+    if (!container) m_container = {};
+    if (split) {
       panel = nullptr;
-      step = m_barter.update(actions, dt);
-    } else {
-      m_barter = {};
+      step = (barter ? m_barter : m_container).update(actions, dt);
     }
     bool leftTrigger  = actions.isPressed(VrAction::MenuLeftTrigger);
     bool rightTrigger = actions.isPressed(VrAction::MenuRightTrigger);
-    bool xClicks = vrRouteMenuX(actions, menu && !barter && (m_dialogueShown || m_companionWheelShown), m_laserXHeld);
-    bool aClicks = menu && !barter && m_companionWheelShown
+    bool xClicks = vrRouteMenuX(actions, menu && !split && (m_dialogueShown || m_companionWheelShown), m_laserXHeld);
+    bool aClicks = menu && !split && m_companionWheelShown
       && actions.isPressed(VrAction::MenuSelect);
 
     if (aClicks) {
@@ -191,7 +193,7 @@ namespace dxvk {
     if (minigame && m_minigamePad.noRightHandTrigger)
       actions.setPressed(VrAction::MenuRightTrigger, false);
 
-    bool padUsed = barter || std::max(std::abs(actions.move.x), std::abs(actions.move.y)) >= NavigateThreshold;
+    bool padUsed = split || std::max(std::abs(actions.move.x), std::abs(actions.move.y)) >= NavigateThreshold;
 
     for (VrAction action : MenuButtons)
       padUsed |= actions.isPressed(action);
@@ -199,7 +201,7 @@ namespace dxvk {
     // A mini-game's own controls are buttons of the gamepad
     padUsed |= minigame && m_minigamePad.buttons;
 
-    const VrPanelPlacement* surface = !barter && m_context == VrInputContext::Menu ? m_pointerSurface : nullptr;
+    const VrPanelPlacement* surface = !split && m_context == VrInputContext::Menu ? m_pointerSurface : nullptr;
 
     // Away from the game's buttons the triggers are the gamepad's, which
     // some menus bind to buttons of their own (the slot machine's bets)
@@ -214,7 +216,7 @@ namespace dxvk {
     // The right index finger is the mouse on the Pip-Boy's screen, where no
     // laser drives the cursor
     VrPipBoyTouchInput touch;
-    touch.point   = menu && !barter && m_hasTouchPoint && !pointer.cursorActive ? &m_touchPoint : nullptr;
+    touch.point   = menu && !split && m_hasTouchPoint && !pointer.cursorActive ? &m_touchPoint : nullptr;
     touch.padUsed = padUsed;
     touch.dt      = dt;
     m_touchState  = m_pipBoyTouch.update(touch);
@@ -244,7 +246,8 @@ namespace dxvk {
     VrMenuNavigation navigation = m_hotKeyWheelShown ? VrMenuNavigation::HotKeyWheel : VrMenuNavigation::List;
     VrPadState pad = vrComputePadState(actions, m_context, gameBindings(), navigation);
 
-    if (barter && step.focus && VrMenuCursor::focusBarter(barter, step.focus, step.tab))
+    if (step.focus && ((barter && VrMenuCursor::focusBarter(barter, step.focus, step.tab))
+        || (container && VrMenuCursor::focusContainer(container, step.focus, step.tab))))
       pad.buttons |= step.row;
 
     if (minigame)
