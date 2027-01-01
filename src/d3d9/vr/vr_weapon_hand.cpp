@@ -764,6 +764,50 @@ namespace dxvk {
   }
 
 
+  void VrWeaponHand::sampleShots() {
+    using Lookup = uint8_t* (__cdecl*)(uint32_t);
+    for (auto& trace : m_traces) {
+      if (!trace.id) continue;
+      // Never dereference a saved address. The game can remove the bullet
+      // before the next frame, including after a point-blank impact.
+      auto shot = reinterpret_cast<Lookup>(VrGame::FormById)(trace.id);
+      if (!shot || uintptr_t(shot)!=trace.instance
+       || !VrGameMemory::readable(uintptr_t(shot),VrGame::ShotRange+sizeof(float))
+       || readField<uint8_t>(shot,VrGame::FormType)!=VrGame::FormTypeMissileProjectile
+       || readField<uint32_t>(shot,VrGame::FormId)!=trace.id
+       || readField<const uint8_t*>(shot,VrGame::ProjectileShooter)!=player()) {
+        Logger::info(str::format("VR: flight id=",trace.id," lost after frames=",trace.frame));
+        trace.id=0;
+        continue;
+      }
+      ++trace.frame;
+      bool hit=readField<uint8_t>(shot,VrGame::ProjectileHasImpacted)!=0;
+      bool timeout=trace.frame>=120;
+      if (!hit && !timeout && (trace.frame & (trace.frame-1))) continue;
+
+      auto pos=readVector(shot,VrGame::RefLocation);
+      uint32_t targetId=0;
+      const char* event=timeout ? "timeout" : "sample";
+      if (hit) {
+        event="impacted-last-position";
+        auto impact=readField<const uint8_t*>(shot,VrGame::ProjectileImpacts);
+        // ImpactData begins with a 32-bit reference followed by world position.
+        if (impact && VrGameMemory::readable(uintptr_t(impact),4+sizeof(VrVector3))) {
+          event="impact";
+          pos=readVector(impact,4);
+          auto ref=readField<const uint8_t*>(impact,0);
+          if (ref && VrGameMemory::readable(uintptr_t(ref),VrGame::FormId+4))
+            targetId=readField<uint32_t>(ref,VrGame::FormId);
+        }
+      }
+      auto offset=vrShotInScope(trace.scope,pos);
+      Logger::info(str::format("VR: flight id=",trace.id," frame=",trace.frame," ",event,
+        " scope m(right,up,forward)=",offset.x,",",offset.y,",",offset.z," ref=",targetId));
+      if (hit || timeout) trace.id=0;
+    }
+  }
+
+
   void VrWeaponHand::beginFrame(
     const VrGameCameraPose&     gameCamera,
     const VrGameCameraPose*     hand,
@@ -771,6 +815,7 @@ namespace dxvk {
           bool                  grip,
           VrFirstPersonMode     mode,
           float                 dt) {
+    sampleShots();
     // The right hand also points at the Pip-Boy's screen to touch it
     bool handPosed = mode == VrFirstPersonMode::Hands || mode == VrFirstPersonMode::FreeHands
       || (mode == VrFirstPersonMode::PipBoy && m_pipBoyTouch);
@@ -1000,7 +1045,24 @@ namespace dxvk {
               range = vrScopedTravel(old,kind,flags);
             if (hand.m_ballisticLogs < 48) {
               ++hand.m_ballisticLogs;
+              auto id=readField<uint32_t>(shot,VrGame::FormId);
+              if (scoped && id) {
+                static const bool lookup=VrGameMemory::matchesUnlessRewritten(
+                  VrGame::FormById,VrGame::FormByIdPrologue,sizeof(VrGame::FormByIdPrologue));
+                if (lookup) {
+                  for (auto& trace : hand.m_traces) {
+                    if (trace.id) continue;
+                    trace={id,uintptr_t(shot),hand.m_scopePose,0};
+                    auto pos=vrShotInScope(trace.scope,readVector(shot,VrGame::RefLocation));
+                    Logger::info(str::format("VR: flight id=",id," spawn scope m(right,up,forward)=",
+                      pos.x,",",pos.y,",",pos.z));
+                    break;
+                  }
+                }
+              }
               Logger::info(str::format("VR: launch scoped=", int(scoped),
+                " id=",id," kind=",unsigned(kind)," baseFlags=",unsigned(flags),
+                " weaponType=",int(data.type)," pellets=",unsigned(data.pellets),
                 " hitscan=", readField<uint32_t>(shot,VrGame::ShotFlags)&1u,
                 " range m(base,created,final)=",readField<float>(base,VrGame::ShotBaseRange)/VrGameUnitsPerMetre,
                 ",",old/VrGameUnitsPerMetre,",",range/VrGameUnitsPerMetre,

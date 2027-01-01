@@ -644,3 +644,19 @@ TEST_CASE(recoil_gra_rifle_has_visible_first_frame_and_recovery) {
   for(int i=0;i<144;i++) r.step(&rifle,1.f/72);
   CHECK(!r.active(&rifle));
 }
+
+TEST_CASE(scope_flight_uses_world_origin_and_reticle_axes) {
+  auto pose=northFacing({200,-300,400});
+  checkVector(vrShotInScope(pose,pose.position),0,0,0);
+  auto point=pose.position+VrVector3{1,100,-2}*VrGameUnitsPerMetre;
+  checkVector(vrShotInScope(pose,point),1,-2,100);
+  pose.right={0,0,1};
+  pose.up={-1,0,0};
+  checkVector(vrShotInScope(pose,point),-2,-1,100);
+}
+
+TEST_CASE(scope_flight_handles_pitched_reticle) {
+  VrGameCameraPose pose={{0,.8f,.6f},{0,-.6f,.8f},{1,0,0},{-30,10,50}};
+  auto point=pose.position+pose.forward*(50*VrGameUnitsPerMetre);
+  checkVector(vrShotInScope(pose,point),0,0,50);
+}

@@ -272,6 +272,7 @@ namespace dxvk {
 
     void clearScopeShot() { m_scopeShot = {}; }
     void recordScopeShot(const VrGameCameraPose& camera) {
+      m_scopePose = camera;
       m_scopeShot = { m_scopeForm, camera.forward, camera.position };
     }
 
@@ -879,6 +880,15 @@ namespace dxvk {
     VrShotPulse      m_shotPulse;
     const void*      m_loggedRecoil = nullptr;
     VrScopeShot      m_scopeShot;
+    VrGameCameraPose m_scopePose = {};
+    struct ShotTrace {
+      uint32_t id = 0;
+      uintptr_t instance = 0;
+      VrGameCameraPose scope = {};
+      unsigned frame = 0;
+    };
+    std::array<ShotTrace, 4> m_traces = {};
+    void sampleShots();
     const uint8_t*   m_scopeForm = nullptr;
     unsigned         m_scopeShotLogs = 0;
     bool             m_hasScopeLens = false;

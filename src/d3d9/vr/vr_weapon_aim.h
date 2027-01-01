@@ -6,6 +6,12 @@
 
 namespace dxvk {
 
+  // Snapshot coordinates in metres, independent of subsequent recoil and head motion.
+  inline VrVector3 vrShotInScope(const VrGameCameraPose& scope, VrVector3 world) {
+    auto delta = (world - scope.position) * (1.f / VrGameUnitsPerMetre);
+    return {vrDot(delta,scope.right), vrDot(delta,scope.up), vrDot(delta,scope.forward)};
+  }
+
   // Per-instance travel budget only. Keep zero/special values and longer
   // modded ranges. Never extend explosives, grenades, beams or flame.
   inline float vrScopedTravel(float current, unsigned kind, unsigned flags) {
