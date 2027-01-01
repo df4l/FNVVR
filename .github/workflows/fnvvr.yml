@@ -147,7 +147,7 @@ jobs:
           cp RELEASE_NOTES_RU.md dist/
           cp LICENSE dist/LICENSE-FNVVR.txt
           (cd dist && zip -qr ../FNVVR-OpenXR-Win32.zip .)
-          gh release create fnvvr-vr-1.0.11 --target "$GITHUB_SHA" \
-            --title "FNVVR 1.0.11 — раздельное управление инвентарями в торговле" \
+          gh release create fnvvr-vr-1.0.12 --target "$GITHUB_SHA" \
+            --title "FNVVR 1.0.12 — прицелы PiP, управление при обыске и диагностика плавности" \
             --notes-file RELEASE_NOTES_RU.md \
             FNVVR-OpenXR-Win32.zip
