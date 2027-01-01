@@ -427,11 +427,16 @@ namespace dxvk {
       }
     }
 
-    template<unsigned I=0>
-    void graphicsRows() {
+    template<unsigned I, size_t... J>
+    void graphicsRow(std::index_sequence<J...>) {
       constexpr auto& e=VrGraphics::entries[I];
       appendUserOption<GraphicsMask>(e.label,&changeGraphics<I>,ToggleType,e.count,ArrowSpacing,
-        e.names[0],e.names[1],e.names[2],e.names[3],e.names[4],e.names[5],e.names[6]);
+        e.names[J]...);
+    }
+
+    template<unsigned I=0>
+    void graphicsRows() {
+      graphicsRow<I>(std::make_index_sequence<VrGraphics::entries[I].count>{});
       if constexpr (I+1<VrGraphics::Count) graphicsRows<I+1>();
     }
 

@@ -186,6 +186,10 @@ namespace dxvk {
       else for (unsigned i=0;i<VrGraphics::Count;i++) {
         const auto& entry=VrGraphics::entries[i];
         if (name!=lower(entry.ini)) continue;
+        if (i==VrGraphics::AoDistance || i==VrGraphics::SunDistance) {
+          if (lower(value)=="launcher") value="100%";
+          if (value=="75%") value="80%";
+        }
         for (unsigned j=0;j<entry.count;j++)
           if (lower(value)==lower(entry.names[j])) {
             options.graphics.index[i]=j;

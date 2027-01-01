@@ -260,7 +260,7 @@ TEST_CASE(graphics_all_menu_values_round_trip) {
   VrOptions a;
   for (unsigned k=0;k<VrGraphics::Count;k++) {
     auto& e=VrGraphics::entries[k];
-    CHECK(e.count<=7 && e.initial<e.count);
+    CHECK(e.count<=e.names.size() && e.initial<e.count);
     for (unsigned v=0;v<e.count;v++) {
       a.graphics.index[k]=v;
       VrOptions b;
@@ -334,5 +334,21 @@ TEST_CASE(independent_ao_and_sun_ranges) {
   CHECK_NEAR(saved.graphics.distance(VrGraphics::SunDistance),3.f,1e-5);
   vrParseOptions("ShadowDistance=75%\nAODistance=200%",o);
   CHECK_NEAR(o.graphics.distance(VrGraphics::AoDistance),2.f,1e-5);
-  CHECK_NEAR(o.graphics.distance(VrGraphics::SunDistance),.75f,1e-5);
+  CHECK_NEAR(o.graphics.distance(VrGraphics::SunDistance),.8f,1e-5);
+}
+
+TEST_CASE(graphics_distances_in_ten_percentage_point_steps) {
+  VrOptions o;
+  for (auto k : {VrGraphics::AoDistance,VrGraphics::SunDistance}) {
+    CHECK_NEAR(o.graphics.distance(k),1.f,1e-5);
+    CHECK(VrGraphics::entries[k].count==26);
+    for (unsigned i=0;i<26;i++) {
+      o.graphics.index[k]=i;
+      CHECK_NEAR(o.graphics.distance(k),.5f+.1f*i,1e-5);
+      CHECK(std::string(VrGraphics::entries[k].names[i])==std::to_string(50+10*i)+"%");
+    }
+  }
+  vrParseOptions("ShadowDistance=Launcher\nAODistance=75%",o);
+  CHECK_NEAR(o.graphics.distance(VrGraphics::SunDistance),1.f,1e-5);
+  CHECK_NEAR(o.graphics.distance(VrGraphics::AoDistance),.8f,1e-5);
 }
