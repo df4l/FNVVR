@@ -34,7 +34,11 @@ float3 positionAt(float2 uv) {
 float3 tangentAt(float2 uv, float3 p, float2 delta) {
     float3 a = positionAt(uv + delta) - p;
     float3 b = p - positionAt(uv - delta);
-    return dot(a,a) < dot(b,b) ? a : b;
+    // Average similar slopes. At a depth discontinuity use only the
+    // shorter side, without toggling sides on nearly equal lengths.
+    float aa=dot(a,a), bb=dot(b,b);
+    float t=saturate(0.5 + (bb-aa)/max(aa+bb,1e-12));
+    return lerp(b,a,t);
 }
 
 float3 toWorld(float3 v) {
@@ -51,14 +55,19 @@ float contact(float3 d, float3 n, float span) {
 }
 
 float contacts(float2 uv, float3 p, float3 n, float footprint) {
-    float span = max(3.0*footprint, min(18.0, p.z*0.045));
+    // Keep distinct inner/middle/outer samples at distance, including
+    // reduced AO targets. Only the search radius grows, not the fade limit.
+    float aoPixel = p.z*max(abs(ray.z)*pixel.z,abs(ray.w)*pixel.w);
+    float span = max(max(6.0*footprint, 3.0*aoPixel), min(18.0+p.z*0.012, p.z*0.055));
     float2 stepUV = span / (p.z * abs(ray.zw));
     float sum = 0;
     [loop] for (int k=0; k<DIRECTIONS; ++k) {
         float phi = (k+0.125)*(6.28318530718/DIRECTIONS);
         float2 offset = stepUV*float2(cos(phi),sin(phi));
         float2 endUV = uv+offset;
-        if (any(endUV<=0) || any(endUV>=1)) continue;
+        float2 border=min(endUV,1-endUV);
+        if (any(border<=0)) continue;
+        float coverage=smoothstep(0.0,0.3,min(border.x/stepUV.x,border.y/stepUV.y));
         float3 a = positionAt((floor((uv+offset*0.33)/pixel.xy)+0.5)*pixel.xy)-p;
         float3 b = positionAt((floor((uv+offset*0.67)/pixel.xy)+0.5)*pixel.xy)-p;
         float3 c = positionAt((floor(endUV/pixel.xy)+0.5)*pixel.xy)-p;
@@ -68,8 +77,10 @@ float contacts(float2 uv, float3 p, float3 n, float footprint) {
         float inner = contact(a,n,span*0.33);
         float middle = contact(b,n,span*0.67);
         float outer = contact(c,n,span);
-        float ramp = saturate((dot(n,c-b)/span - 0.015)*8.0);
-        sum += weight * min(max(inner,middle),outer) * ramp;
+        // Keep rejecting foreground plateaus, but soften the transition
+        // when a thin contact crosses the outer sample.
+        float ramp = smoothstep(0.008,0.12,dot(n,c-b)/span);
+        sum += coverage * weight * min(max(inner,middle),outer) * ramp;
     }
     return sum / DIRECTIONS;
 }
@@ -84,15 +95,17 @@ float volumeAO(float3 cell, float3 n) {
     [unroll] for (int i=0; i<DIRECTIONS; ++i) {
         float phi = (i+0.25)*(6.28318530718/DIRECTIONS);
         float3 across = cos(phi)*u + sin(phi)*v;
-        float3 a = cell + n*1.65 + across*1.5;
-        float3 b = cell + n*2.35 + across*2.75;
-        float3 c = cell + n*3.00 + across*4.0;
+        float3 a = cell + n*1.55 + across*1.15;
+        float3 b = cell + n*1.85 + across*2.35;
+        float3 c = cell + n*2.35 + across*3.8;
         float first = tex3Dlod(occupancy,float4(a*eyeCell.w,0)).r;
         float second = tex3Dlod(occupancy,float4(b*eyeCell.w,0)).r;
         float third = tex3Dlod(occupancy,float4(c*eyeCell.w,0)).r;
-        occ += max(first,max(0.7*second,0.42*third));
+        occ += max(first,max(0.80*second,0.55*third));
     }
-    return occ / DIRECTIONS;
+    // Lift sparse contacts without driving already dense corners to black.
+    float mean=occ/DIRECTIONS;
+    return mean*(1.60-0.60*mean);
 }
 
 // Four short taps keep the distant kernel compact even at long draw distances.
@@ -101,14 +114,14 @@ float coarseAO(float3 world, float3 normal) {
     float3 helper = abs(normal.z)<0.95 ? float3(0,0,1) : float3(1,0,0);
     float3 u = normalize(cross(helper,normal));
     float3 v = cross(normal,u);
-    float3 centre = (cell + normal*1.45)*coarseScale.x;
-    u *= 1.5*coarseScale.x;
-    v *= 1.5*coarseScale.x;
+    float3 centre = (cell + normal*1.55)*coarseScale.x;
+    u *= 1.25*coarseScale.x;
+    v *= 1.25*coarseScale.x;
     float a = tex3Dlod(coarseField,float4(centre+u,0)).r;
     float b = tex3Dlod(coarseField,float4(centre-u,0)).r;
     float c = tex3Dlod(coarseField,float4(centre+v,0)).r;
     float d = tex3Dlod(coarseField,float4(centre-v,0)).r;
-    return (a+b+c+d)*0.20;
+    return (a+b+c+d)*0.28;
 }
 
 float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
@@ -127,13 +140,15 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     [branch] if (aoFade.w==1 && coarseEye.w==0 && margin<=6.0)
         return float4(1,stored,0,1);
 
-    float3 dx = tangentAt(uv,p,float2(pixel.x,0));
-    float3 dy = tangentAt(uv,p,float2(0,pixel.y));
+    float2 stride = pixel.xy * clamp(floor(0.5*pixel.zw/pixel.xy+0.5),1.0,2.0);
+    float3 dx = tangentAt(uv,p,float2(stride.x,0));
+    float3 dy = tangentAt(uv,p,float2(0,stride.y));
     float3 n = cross(dx,dy);
     float n2 = dot(n,n);
     float footprint = p.z*max(abs(ray.z)*pixel.x,abs(ray.w)*pixel.y);
-    float limit = max(1.0,6.0*footprint);
-    [branch] if (n2 < 1e-14 || max(dot(dx,dx),dot(dy,dy)) > limit*limit)
+    float limit = max(1.0,6.0*p.z*max(abs(ray.z)*stride.x,abs(ray.w)*stride.y));
+    float extent2=max(dot(dx,dx),dot(dy,dy))/(limit*limit);
+    [branch] if (n2 < 1e-14 || extent2 >= 1.0)
         return float4(1,stored,0,1);
     n *= (dot(n,p)>0 ? -1.0 : 1.0) * rsqrt(n2);
 
@@ -154,11 +169,19 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     }
     float fade = saturate((aoFade.y-distanceToHead)/max(aoFade.y-aoFade.x,1e-5));
     float obscurance = min(0.95,min(0.30,0.65*occ) * aoFade.z);
-    return float4(1.0 - fade*obscurance,stored,0,1);
+    float confidence=1.0-smoothstep(0.64,1.0,extent2);
+    return float4(1.0 - confidence*fade*obscurance,stored,0,1);
+}
+
+float depthTolerance(float z) {
+    // At low AO resolutions adjacent samples on a slope can differ more
+    // than 0.3% in depth. Bound the acceptance at 0.6% for silhouettes.
+    float slope=clamp(1.25*max(abs(ray.z)*pixel.z,abs(ray.w)*pixel.w),0.003,0.006);
+    return max(z*slope,0.35);
 }
 
 float compatible(float z, float other) {
-    float x = abs(z-other) / max(z*0.003, 0.35);
+    float x = abs(z-other) / depthTolerance(z);
     return exp2(-x*x);
 }
 
@@ -253,12 +276,14 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     // Fully lit footprints cannot change the shadow result, even if
     // all four depth weights would be rejected at a silhouette.
     [branch] if (all(values == 1.0)) return float4(sun.xxx,1);
-    float4 delta = (float4(a.y,b.y,c.y,d.y)-z) / max(z*0.003,0.35);
+    float4 delta = (float4(a.y,b.y,c.y,d.y)-z) / depthTolerance(z);
     float4 weights = float4(1-f.x,f.x,1-f.x,f.x) * float4(1-f.y,1-f.y,f.y,f.y);
     weights *= exp2(-delta*delta);
     float total = dot(weights,float4(1,1,1,1));
     float sum = dot(values,weights);
-    float visibility = total > 0.001 ? sum/max(total,0.001) : 1.0;
+    // Let unreliable footprints fade continuously instead of toggling
+    // between a full contact and white at a single acceptance threshold.
+    float visibility = lerp(1.0,sum/max(total,1e-6),smoothstep(0.0,0.006,total));
     return float4(visibility.xxx*sun,1);
 }
 

@@ -113,11 +113,12 @@ TEST_CASE(world_ao_contact_without_projected_silhouettes) {
       for (int i=0;i<dirs;++i) {
         float a=(i+.25f)*6.28318530718f/dirs;
         float u=std::cos(a)*g.pitch, v=std::sin(a)*g.pitch;
-        sum+=std::max({density(x+1.5f*u,1.5f*v,1.65f*g.pitch),
-          .7f*density(x+2.75f*u,2.75f*v,2.35f*g.pitch),
-          .42f*density(x+4.f*u,4.f*v,3.f*g.pitch)});
+        sum+=std::max({density(x+1.15f*u,1.15f*v,1.55f*g.pitch),
+          .8f*density(x+2.35f*u,2.35f*v,1.85f*g.pitch),
+          .55f*density(x+3.8f*u,3.8f*v,2.35f*g.pitch)});
       }
-      return VrAoRange::Strength*std::min(.30f,.65f*sum/dirs);
+      float mean=sum/dirs;
+      return VrAoRange::Strength*std::min(.30f,.65f*mean*(1.60f-.60f*mean));
     };
     VrAoGrid::Cells mesh;
     g.triangle({-120,-120,0},{120,-120,0},{0,120,0},mesh);
@@ -126,7 +127,8 @@ TEST_CASE(world_ao_contact_without_projected_silhouettes) {
     mesh.clear();
     g.triangle({0,-90,0},{0,90,0},{0,0,90},mesh);
     g.stamp(mesh);
-    CHECK(occlusion(-g.pitch)>.06f);
+    CHECK(occlusion(-g.pitch)>.15f);
+    CHECK(occlusion(-2*g.pitch)>.08f);
     CHECK_NEAR(occlusion(-45),0.f,.001f);
   }
 }
@@ -159,7 +161,7 @@ TEST_CASE(world_ao_shadow_fade_and_strength) {
 // measured toward the eye in fractions of the sampling span.
 TEST_CASE(world_ao_depth_contact_rejects_detached_layers) {
   auto ray = [](float depth, float a, float b, float c) {
-    float span = std::max(3.f*depth*.001f,std::min(18.f,depth*.045f));
+    float span = std::max(6.f*depth*.001f,std::min(18.f+depth*.012f,depth*.055f));
     auto smooth = [](float x) {
       x=std::clamp(x,0.f,1.f);
       return x*x*(3.f-2.f*x);
@@ -169,7 +171,7 @@ TEST_CASE(world_ao_depth_contact_rejects_detached_layers) {
       return std::max(0.f,h/std::sqrt(x*x+h*h)-.08f)*(1.f-smooth(std::abs(h)/t-1.f));
     };
     float jump=std::max({std::abs(a),std::abs(b-a),std::abs(c-b)});
-    float ramp=std::clamp((c-b-.015f)*8.f,0.f,1.f);
+    float ramp=smooth((c-b-.008f)/.112f);
     return (1.f-smooth((jump-.42f)/.4f))*ramp*
       std::min(std::max(contact(.33f,a),contact(.67f,b)),contact(1.f,c));
   };
@@ -292,4 +294,28 @@ TEST_CASE(world_ao_worker_shutdown_with_queued_copy) {
     worker.submit(shown);
   }
   CHECK(shown.density.empty());
+}
+
+TEST_CASE(screen_ao_far_ramp_keeps_distinct_taps_at_all_qualities) {
+  for (int quality : {512,1024,2048}) {
+    for (float z : {900.f,1800.f,3600.f}) {
+      float eyePixel=z*2.f/2688.f, aoPixel=z*2.f/quality;
+      float radius=std::max({6.f*eyePixel,3.f*aoPixel,std::min(18.f+z*.012f,z*.055f)});
+      CHECK(radius>18.f);
+      CHECK(radius>=3.f*aoPixel);
+      CHECK(.33f*radius>eyePixel);
+    }
+  }
+}
+
+TEST_CASE(screen_ao_resolve_keeps_slopes_without_leaking_detached_depth) {
+  for (int quality : {512,1024,2048}) {
+    float sigma=std::clamp(1.25f*2.f/quality,.003f,.006f);
+    auto weight=[&](float difference) {
+      float x=difference/sigma;
+      return std::exp2(-x*x);
+    };
+    CHECK(weight(2.f/quality)>.5f);
+    CHECK(weight(.03f)<1e-6f);
+  }
 }
