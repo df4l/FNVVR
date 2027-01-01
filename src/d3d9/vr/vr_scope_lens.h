@@ -10,6 +10,28 @@
 
 namespace dxvk {
 
+  // A single PiP view shared by both eyes. Never carry it over a failed render.
+  struct VrScopeShot {
+    const void* weapon = nullptr;
+    VrVector3 forward = {};
+    VrVector3 origin = {};
+
+    // Use the entire rendered muzzle ray. Reject stale poses after a warp.
+    bool closeTo(const VrVector3& muzzle) const {
+      auto d = origin - muzzle;
+      constexpr float radius = 0.20f * VrGameUnitsPerMetre;
+      return vrDot(d,d) <= radius*radius;
+    }
+
+    bool matches(const void* form) const {
+      return weapon && weapon == form;
+    }
+  };
+
+  bool vrAlignScopeAxes(VrGameCameraPose& pose);
+  bool vrScopeCentreVisible(const struct VrScopeLens& lens, const VrGameCameraPose& eye);
+
+
   /**
    * \brief A scope on the weapon in the game world
    *
@@ -252,6 +274,11 @@ namespace dxvk {
    * \returns \c false if the lens is outside the image
    */
   bool vrComputeScopeLensBounds(const VrScopeLensMesh& mesh, const VrFov& fov, VrScopeLensBounds& bounds);
+
+  /// Bias only the depth of a weapon lens past the model's rear glass.
+  /// The aperture, reticle coordinates and perspective divisor stay unchanged.
+  void vrClearScopeGlass(const VrScopeLens& lens, const VrGameCameraPose& eye,
+                         const VrScopeLensMesh& mesh, std::array<float, 16>& projection);
 
   /**
    * \brief Projection of an eye for the device, in row-vector order

@@ -63,6 +63,51 @@ namespace dxvk {
 
     VrStereoRenderer* g_stereoRenderer = nullptr;
 
+    // Hide only the visual node during interface submission. The engine
+    // still uses the original tile to pick controls and dispatch clicks.
+    struct CursorDrawGuard {
+      uint32_t* changed=nullptr;
+      CursorDrawGuard() {
+        const auto& hits=VrMenuCursor::current().panelHits;
+        if (!hits[0].hit && !hits[1].hit) return;
+        auto manager=*reinterpret_cast<uintptr_t*>(VrGame::InterfaceManager);
+        auto tile=manager ? *reinterpret_cast<uintptr_t*>(manager+VrGame::InterfaceCursorTile) : 0;
+        auto node=tile ? *reinterpret_cast<uintptr_t*>(tile+VrGame::TileNode) : 0;
+        if (!node) return;
+        auto flags=reinterpret_cast<uint32_t*>(node+VrGame::ObjectFlags);
+        if (!(*flags&VrGame::ObjectFlagAppCulled)) {
+          changed=flags;
+          *flags|=VrGame::ObjectFlagAppCulled;
+        }
+      }
+      ~CursorDrawGuard() { if (changed) *changed&=~VrGame::ObjectFlagAppCulled; }
+    };
+
+    // Mark both hits on the shared menu texture, in panel coordinates.
+    // No additional OpenXR layers or eye-specific cursor offsets.
+    void drawMenuPointers(IDirect3DDevice9* device, IDirect3DSurface9* target) {
+      const auto& hits = VrMenuCursor::current().panelHits;
+      if (!hits[0].hit && !hits[1].hit) return;
+      D3DSURFACE_DESC desc = {};
+      if (FAILED(target->GetDesc(&desc))) return;
+      const LONG w = LONG(desc.Width), h = LONG(desc.Height);
+      const LONG radius = std::max(3L, h / 180);
+      for (uint32_t i = 0; i < VrHandCount; ++i) {
+        if (!hits[i].hit) continue;
+        const LONG x = LONG(hits[i].uv.x * float(w));
+        const LONG y = LONG(hits[i].uv.y * float(h));
+        auto box = [&](LONG r, D3DCOLOR color) {
+          RECT rect = { std::max(0L, x-r), std::max(0L, y-r),
+                        std::min(w, x+r+1), std::min(h, y+r+1) };
+          device->ColorFill(target, &rect, color);
+        };
+        box(radius + 1, 0xff101010);
+        box(radius, i == uint32_t(VrHand::Left) ? 0xff58deff : 0xffffce64);
+        box(radius / 2, 0xff101010);
+        box(radius / 4, 0xffffffff);
+      }
+    }
+
     // HUD groups shown on the panel in front of the head
     constexpr uintptr_t HeadHudGroups[] = {
       VrGame::HudMessages, VrGame::HudQuestReminder, VrGame::HudSubtitles,
@@ -475,8 +520,7 @@ namespace dxvk {
 
     renderer->m_gameTimer = VrGameTimer::install(timer);
 
-    renderer->m_renderPasses = VrRenderPasses::install(passes,
-      [self] (VrGameCameraPose& pose, VrGameFrustum& frustum) { return self->sharedPassView(pose, frustum); });
+    renderer->m_renderPasses = VrRenderPasses::install(passes);
 
     if (!renderer->m_renderPasses)
       Logger::info("VR: The world render's passes were not found, they are drawn for each eye and not timed");
@@ -503,8 +547,21 @@ namespace dxvk {
       renderer->m_foveation = VrFoveation::create(device, passes.foveationZones);
       renderer->m_foveationTestGaze = passes.foveationTestGaze;
 
+      if (VrRenderPasses::ensureOpaqueHook())
+        renderer->m_worldAo = std::make_unique<VrWorldAo>(device);
+      else
+        Logger::warn("VR: world AO disabled, no opaque world pass");
+      renderer->m_renderPasses->setSceneFinish([self] {
+        if (self->m_sceneScale.active()) {
+          if (self->m_foveation) self->m_foveation->suspendRates();
+          self->m_sceneScale.finish(self->m_device);
+        }
+      });
       renderer->m_renderPasses->setWorldCallbacks(
         [self] (uint32_t eye) {
+          if (self->m_gameTarget && !self->m_screenPass && !self->m_scopeCamera)
+            self->m_sceneScale.begin(self->m_device,self->m_gameTarget.ptr(),
+              self->m_backend.recommendedEyeExtent(),self->m_outputSize);
           if (self->m_foveation)
             self->m_foveation->beginWorld(eye);
 
@@ -517,6 +574,18 @@ namespace dxvk {
 
           if (self->m_occlusion)
             self->m_occlusion->endWorld();
+        },
+        [self] (void* camera) {
+          if (!self->m_worldAo || !self->m_worldAo->enabled() || !self->m_eyeView || self->m_screenPass
+           || self->m_scopeCamera || !self->m_renderCamera.isCamera(camera))
+            return false;
+
+          if (self->m_foveation)
+            self->m_foveation->suspendRates();
+          self->m_worldAo->draw(camera);
+          if (self->m_foveation)
+            self->m_foveation->resumeRates(self->m_eye);
+          return true;
         });
     }
 
@@ -561,6 +630,7 @@ namespace dxvk {
           void*                 unused,
           void*                 arg0,
           uint32_t              arg1) {
+    CursorDrawGuard hideCursor;
     // The 3D image is complete here and the interface is not drawn yet
     if (g_stereoRenderer) {
       g_stereoRenderer->captureEye();
@@ -588,6 +658,7 @@ namespace dxvk {
     if (g_stereoRenderer)
       g_stereoRenderer->isolateHud();
 
+    CursorDrawGuard hideCursor;
     g_originalInterfaceCull(camera, sceneGraph, data);
   }
 
@@ -600,6 +671,7 @@ namespace dxvk {
     if (g_stereoRenderer)
       g_stereoRenderer->isolateHud();
 
+    CursorDrawGuard hideCursor;
     g_originalAccumTask(manager, nullptr, a0, a1, a2, a3, a4, a5, a6, a7, a8);
   }
 
@@ -730,6 +802,12 @@ namespace dxvk {
     if (m_layer != InterfaceLayer::Menu || !m_panelShowsMenu)
       hidePanel();
 
+    // Apply the same settings to both eyes, outside option callbacks.
+    m_graphics=m_pendingGraphics;
+    if (m_worldAo && !m_worldAo->configure(m_graphics)) {
+      m_worldAo.reset();
+      m_worldAo=std::make_unique<VrWorldAo>(m_device,m_graphics);
+    }
     if (m_texturesFailed || !m_renderCamera.acquire() || !createEyeTextures()) {
       g_originalSwap(main, nullptr);
       return;
@@ -739,6 +817,9 @@ namespace dxvk {
     VrD3D9Bridge::beginFrame(m_device, m_backend);
     m_paced = timing.paced;
     countFrame(timing);
+    if (m_gameTimer)
+      m_gameTimer->displayPeriod(state==VrGameStateKind::InGame && timing.paced && timing.shouldRender
+        ? double(timing.predictedPeriod)*1.e-6 : 0.);
     showOcclusionPluginNotice(state);
 
     if (!timing.shouldRender) {
@@ -871,8 +952,16 @@ namespace dxvk {
     updateHolster(input, state);
     updateQuickWheel(input, state);
     updateConsumables(input, state, dt);
-    updateWeaponHand(input, state, modelCamera, dt);
+    // Resolve reload contacts before applying support to the weapon pose.
     updateManualReload(input, state, dt);
+    updateWeaponHand(input, state, modelCamera, dt);
+    if (m_weaponHand && state == VrGameStateKind::InGame) {
+      const auto pulse = m_weaponHand->shotPulse();
+      if (pulse.right > 0)
+        m_backend.applyHaptic(VrHand::Right, pulse.right, pulse.ns);
+      if (pulse.left > 0 && input.controllers[uint32_t(VrHand::Left)].isActive)
+        m_backend.applyHaptic(VrHand::Left, pulse.left, pulse.ns);
+    }
     updateAmmoChoice(input, state);
     updateMeleeSwing(input, state, dt);
     updatePunches(input, state, dt);
@@ -897,6 +986,12 @@ namespace dxvk {
     uint32_t scopeGpu = gpuBegin(VrGpuSection::part(VrGpuFramePart::Scope));
     renderScope(state, main, views);
     gpuEnd(scopeGpu);
+
+    if (m_worldAo && m_worldAo->enabled()) {
+      auto left = eyeInGame(views[0]).position;
+      auto right = eyeInGame(views[1]).position;
+      m_worldAo->beginFrame((left + right) * 0.5f);
+    }
 
     m_minigameDrawn = { };
 
@@ -993,6 +1088,7 @@ namespace dxvk {
     VrD3D9Bridge::beginFrame(m_device, m_backend);
     m_paced = timing.paced;
     countFrame(timing);
+    if (m_gameTimer) m_gameTimer->displayPeriod(0.);
     // Answers of the world's last frames age while it is not drawn
     if (m_occlusion)
       m_occlusion->endFrame();
@@ -1103,7 +1199,7 @@ namespace dxvk {
         terminal = m_textFieldKeyboard->placement();
     }
 
-    m_controls.setDialogueShown(stereo && m_dialogueSpeaker);
+    m_controls.setDialogueShown(stereo && state == VrGameStateKind::Menu && VrMenuCursor::dialogueOnTop());
     m_controls.setCompanionWheelShown(stereo && VrMenuCursor::companionWheelShown());
     m_controls.setTerminalPanel(terminal);
 
@@ -1221,7 +1317,8 @@ namespace dxvk {
 
 
   bool VrStereoRenderer::createEyeTextures() {
-    if (m_eyeTextures[0] != nullptr)
+    VrExtent extent=m_graphics.output(m_backend.recommendedEyeExtent(),m_backend.maxEyeExtent());
+    if (m_eyeTextures[0] && extent.width==m_outputSize.width && extent.height==m_outputSize.height)
       return true;
 
     Com<IDirect3DSurface9> target;
@@ -1232,21 +1329,35 @@ namespace dxvk {
     D3DSURFACE_DESC desc = { };
     target->GetDesc(&desc);
 
-    VrExtent extent = m_backend.recommendedEyeExtent();
+    Com<IDirect3DTexture9> next[VrEyeCount];
 
     for (uint32_t i = 0; i < VrEyeCount; i++) {
       if (FAILED(m_device->CreateTexture(extent.width, extent.height, 1,
           D3DUSAGE_RENDERTARGET, desc.Format, D3DPOOL_DEFAULT,
-          &m_eyeTextures[i], nullptr))) {
+          &next[i], nullptr))) {
         Logger::err(str::format("VR: Failed to create the ", extent.width, "x",
           extent.height, " eye textures"));
-        m_eyeTextures[0] = nullptr;
-        m_eyeTextures[1] = nullptr;
+        if (m_eyeTextures[0]) {
+          m_pendingGraphics.index[VrGraphics::Output]=m_outputStep;
+          return true;
+        }
         m_texturesFailed = true;
         return false;
       }
     }
 
+    if (m_eyeTextures[0]) {
+      m_submitter.finish();
+      if (!m_backend.resizeEyeTargets(extent)) {
+        Logger::warn("VR: runtime refused output size, retaining previous eye images");
+        m_pendingGraphics.index[VrGraphics::Output]=m_outputStep;
+        return true;
+      }
+    }
+    for (unsigned i=0;i<VrEyeCount;i++) m_eyeTextures[i]=std::move(next[i]);
+    m_outputSize=extent;
+    m_outputStep=m_graphics.index[VrGraphics::Output];
+    Logger::info(str::format("VR: output per eye ",extent.width,"x",extent.height));
     if (m_showPreview)
       m_preview = VrPreviewWindow::create(m_device, extent);
 
@@ -1359,11 +1470,11 @@ namespace dxvk {
     else
       gaze = m_gazeHold.update(nullptr, dt);
 
-    // The world is drawn into targets of the game's resolution
+    // Match the shading-rate grid to the scaled scene for this stereo pair.
     D3DSURFACE_DESC target = { };
     m_gameTarget->GetDesc(&target);
 
-    m_foveation->prepareFrame(views, gaze, VrExtent { target.Width, target.Height });
+    m_foveation->prepareFrame(views,gaze,VrGraphics::scene({target.Width,target.Height},m_backend.recommendedEyeExtent(),m_outputSize));
   }
 
 
@@ -1424,6 +1535,8 @@ namespace dxvk {
     constexpr float RadiansPerDegree   = 3.14159265f / 180.0f;
 
     m_scopeVisible = false;
+    if (m_weaponHand)
+      m_weaponHand->clearScopeShot();
 
     // The game's menu mode follows the Pip-Boy's state by a frame
     if (!m_scopeRender || !m_scopesEnabled || state != VrGameStateKind::InGame || !m_hasReference
@@ -1444,8 +1557,14 @@ namespace dxvk {
     // Without an eye at the eyepiece the lens is a dark glass, and costs no render
     bool seen = false;
 
-    for (uint32_t eye = 0; eye < VrEyeCount; eye++)
-      seen |= vrScopeLensShowsImage(m_scopeLens, eyeInGame(views[eye]), views[eye].fov);
+    bool centreVisible = false;
+    for (uint32_t eye = 0; eye < VrEyeCount; eye++) {
+      auto pose = eyeInGame(views[eye]);
+      if (vrScopeLensShowsImage(m_scopeLens, pose, views[eye].fov)) {
+        seen = true;
+        centreVisible |= vrScopeCentreVisible(m_scopeLens, pose);
+      }
+    }
 
     VrEquippedScope equipped;
 
@@ -1511,7 +1630,8 @@ namespace dxvk {
     if (m_repeatedPasses)
       m_repeatedPasses->beginRepeat();
 
-    m_scopeRender->render(main);
+    if (m_scopeRender->render(main) && centreVisible)
+      m_weaponHand->recordScopeShot(camera);
 
     if (m_repeatedPasses)
       m_repeatedPasses->endRepeat();
@@ -1928,7 +2048,7 @@ namespace dxvk {
 
     // The left hand is free unless it holds the weapon, arms a grenade or
     // reloads
-    bool leftFree = !(m_weaponHand && m_weaponHand->leftHandOnWeapon())
+    bool leftFree = !m_reloadOwnsGrip && !(m_weaponHand && m_weaponHand->leftHandOnWeapon())
       && !(m_handThrow && m_handThrow->throwsWithHand())
       && !(m_manualReload && m_manualReload->leftHandBusy());
 
@@ -1998,8 +2118,7 @@ namespace dxvk {
 
 
   bool VrStereoRenderer::leftGripOnWeapon(const VrInputState& input) const {
-    // A left hand holding an object keeps it off the weapon
-    return input.hasActions && input.actions.isPressed(VrAction::TwoHandGrip)
+    return !m_reloadOwnsGrip && input.hasActions && input.actions.isPressed(VrAction::TwoHandGrip)
       && !(m_physicsGrab && m_physicsGrab->holds(VrHand::Left));
   }
 
@@ -2034,8 +2153,11 @@ namespace dxvk {
       hands.head         = &head;
       hands.rightHand    = &rightHand;
       hands.leftHand     = &leftHand;
-      hands.leftOnWeapon = leftGripOnWeapon(input);
-      hands.grip         = input.actions.isPressed(VrAction::Magazine);
+      hands.leftOnWeapon = m_weaponHand && m_weaponHand->leftHandOnWeapon();
+      hands.grip         = input.actions.isPressed(VrAction::TwoHandGrip)
+        && !hands.leftOnWeapon && !(m_physicsGrab && m_physicsGrab->holds(VrHand::Left))
+        && !(m_consumables && m_consumables->busy())
+        && !(m_handThrow && m_handThrow->throwsWithHand());
       hands.pressButton  = m_controls.weaponButtonPressed();
     }
 
@@ -2060,6 +2182,13 @@ namespace dxvk {
     }
 
     VrReloadEvents events = m_manualReload->updateHands(hands);
+
+    // Keep a completed insertion or break action from turning into a
+    // support or physics grab until the player releases the same squeeze.
+    m_reloadOwnsGrip = hands.grip && (m_reloadOwnsGrip || m_manualReload->leftHandBusy()
+      || events.magazine != VrMagazineEvent::None || events.action != VrBreakEvent::None
+      || events.round != VrRoundEvent::None || events.rack != VrRackEvent::None
+      || events.lock != VrLockEvent::None);
 
     switch (events.magazine) {
       case VrMagazineEvent::Ejected:
@@ -2257,7 +2386,7 @@ namespace dxvk {
     bool consuming = m_consumables && m_consumables->busy();
     busy[uint32_t(VrHand::Right)] = m_rightHandAtPipBoy || m_holster.atHolster()
       || (m_quickWheel && m_quickWheel->isOpen()) || consuming;
-    busy[uint32_t(VrHand::Left)] = consuming || (m_handThrow && m_handThrow->throwsWithHand())
+    busy[uint32_t(VrHand::Left)] = m_reloadOwnsGrip || consuming || (m_handThrow && m_handThrow->throwsWithHand())
       || (m_manualReload && m_manualReload->leftHandBusy())
       || (m_weaponHand && m_weaponHand->leftHandOnWeapon());
 
@@ -2562,18 +2691,6 @@ namespace dxvk {
       m_controls.adjustCamera(pose);
 
     pose = vrComputeEyeCameraPose(pose,
-      vrComputeEyeInReference(m_reference, m_headPose), VrGameUnitsPerMetre);
-    frustum = vrComputeGameFrustum(m_cullingFov);
-    return true;
-  }
-
-
-  bool VrStereoRenderer::sharedPassView(VrGameCameraPose& pose, VrGameFrustum& frustum) {
-    // The head on the eyes' base camera, with the view of both eyes
-    if (!m_hasReference || !m_hasHeadPose || !m_hasCullingFov)
-      return false;
-
-    pose = vrComputeEyeCameraPose(m_gameCameraPose,
       vrComputeEyeInReference(m_reference, m_headPose), VrGameUnitsPerMetre);
     frustum = vrComputeGameFrustum(m_cullingFov);
     return true;
@@ -2907,6 +3024,9 @@ namespace dxvk {
     // Stretched back to square pixels, see VrInterfaceShape
     if (kept && drawSurface != layerSurface)
       kept = SUCCEEDED(m_device->StretchRect(drawSurface.ptr(), nullptr, layerSurface.ptr(), nullptr, D3DTEXF_LINEAR));
+    if (kept && layer == InterfaceLayer::Menu)
+      drawMenuPointers(m_device, layerSurface.ptr());
+
     // Menus are shown even if the HUD could not be hidden: the game hides
     // most of it while a menu is open
     bool rendered = kept && (m_hudIsolated || layer == InterfaceLayer::Menu);
@@ -3796,8 +3916,10 @@ namespace dxvk {
       source = staging;
     }
 
-    return SUCCEEDED(m_device->StretchRect(
-      source.ptr(), nullptr, panel.ptr(), nullptr, D3DTEXF_LINEAR));
+    if (FAILED(m_device->StretchRect(source.ptr(), nullptr, panel.ptr(), nullptr, D3DTEXF_LINEAR)))
+      return false;
+    drawMenuPointers(m_device,panel.ptr());
+    return true;
   }
 
 }

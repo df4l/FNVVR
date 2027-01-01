@@ -157,12 +157,12 @@ namespace dxvk {
 
 
   VrNpcAngerAction VrNpcAnger::update(bool held, bool fighting, float dt) {
-    bool handled = held || m_added > 0.0f;
-
-    m_anger += m_added + (held ? dt : 0.0f);
+    m_heldTime = held ? m_heldTime + dt : 0.0f;
+    const bool shoved = m_added > 0.0f;
+    m_anger += m_added;
     m_added  = 0.0f;
 
-    if (handled) {
+    if (shoved) {
       m_leftAlone = 0.0f;
     } else {
       m_leftAlone += dt;
@@ -176,6 +176,7 @@ namespace dxvk {
     // Already fighting there is nothing more to it; when the fight is over
     // the player starts afresh
     if (fighting) {
+      m_heldTime = 0.0f;
       m_fought = true;
       return VrNpcAngerAction::None;
     }
@@ -194,7 +195,7 @@ namespace dxvk {
       return VrNpcAngerAction::Assault;
     }
 
-    return held && m_anger > AngerComplain ? VrNpcAngerAction::Complain : VrNpcAngerAction::None;
+    return m_heldTime > AngerComplain ? VrNpcAngerAction::Complain : VrNpcAngerAction::None;
   }
 
 }

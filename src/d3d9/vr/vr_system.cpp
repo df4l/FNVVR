@@ -280,7 +280,6 @@ namespace dxvk {
     timer.havokPerFrame = config.getOption<bool>("d3d9.vrHavokStepPerFrame", timer.havokPerFrame);
 
     VrRenderPassConfig passes;
-    passes.shareShadows = config.getOption<bool>("d3d9.vrShareShadows", passes.shareShadows);
     passes.handsDepthTest = config.getOption<bool>("d3d9.vrHandsDepthTest", passes.handsDepthTest);
     passes.scopeResolution = uint32_t(std::max<int32_t>(0,
       config.getOption<int32_t>("d3d9.vrScopeResolution", int32_t(passes.scopeResolution))));
@@ -334,6 +333,7 @@ namespace dxvk {
     g_vrSystem->m_scopes = options.scopeLens;
     g_vrSystem->m_roomscale = options.roomscale;
     g_vrSystem->m_foveation = options.foveation;
+    g_vrSystem->m_graphics = options.graphics;
     g_vrSystem->m_hideDecals = options.hideDecals;
     g_vrSystem->m_immersiveMinigames = config.getOption<bool>("d3d9.vrImmersiveMinigames", true);
     g_vrSystem->m_sneakConfig.physical = options.physicalSneak;
@@ -393,6 +393,8 @@ namespace dxvk {
       VrGameSettings::apply();
     }
 
+    VrGameSettings::actorShadows(g_vrSystem->m_graphics.actors());
+
     if (g_vrSystem->m_rewriteTutorials) {
       g_vrSystem->m_rewriteTutorials = false;
       g_vrSystem->m_tutorials = VrTutorials::install(g_vrSystem->m_texts);
@@ -447,12 +449,15 @@ namespace dxvk {
     m_scopes = options.scopeLens;
     m_roomscale = options.roomscale;
     m_foveation = options.foveation;
+    m_graphics = options.graphics;
+    VrGameSettings::actorShadows(m_graphics.actors());
     m_hideDecals = options.hideDecals;
 
     if (m_stereoRenderer) {
       m_stereoRenderer->setScopesEnabled(m_scopes);
       m_stereoRenderer->setRoomscale(m_roomscale);
       m_stereoRenderer->setFoveationEnabled(m_foveation);
+      m_stereoRenderer->setGraphics(m_graphics);
       m_stereoRenderer->setPerformanceMode(m_hideDecals);
       m_stereoRenderer->setTurnConfig(m_turnConfig);
       m_stereoRenderer->setPipBoyScale(m_pipBoyScale);
@@ -531,6 +536,7 @@ namespace dxvk {
       m_stereoRenderer->setRevolverFlickAngle(m_revolverFlickAngle);
       m_stereoRenderer->setRoomscale(m_roomscale);
       m_stereoRenderer->setFoveationEnabled(m_foveation);
+      m_stereoRenderer->setGraphics(m_graphics);
       m_stereoRenderer->setPerformanceMode(m_hideDecals);
       m_stereoRenderer->setHandPush(m_handPush);
       m_stereoRenderer->setNpcHandling(m_npcHandling);

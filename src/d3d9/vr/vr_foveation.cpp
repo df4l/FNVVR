@@ -143,14 +143,21 @@ namespace dxvk {
     if (!m_eyes[eye].foveated)
       return;
 
+    m_attached = true;
+    resumeRates(eye);
+  }
+
+
+  void VrFoveation::resumeRates(uint32_t eye) {
+    if (!m_attached || eye >= VrEyeCount)
+      return;
+
     m_device->EmitVrCommand([
       cView      = m_eyes[eye].view,
       cTexelSize = VkExtent2D { m_texelSize, m_texelSize }
     ] (DxvkContext* ctx) {
       ctx->setShadingRateAttachment(cView, cTexelSize);
     });
-
-    m_attached = true;
   }
 
 
@@ -168,14 +175,18 @@ namespace dxvk {
       m_sample = Sample::None;
     }
 
+    suspendRates();
+    m_attached = false;
+  }
+
+
+  void VrFoveation::suspendRates() {
     if (!m_attached)
       return;
 
     m_device->EmitVrCommand([] (DxvkContext* ctx) {
       ctx->setShadingRateAttachment(nullptr, VkExtent2D { });
     });
-
-    m_attached = false;
   }
 
 

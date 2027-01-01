@@ -2771,14 +2771,22 @@ namespace dxvk {
     VrVector3 point = vrSurfacePoint(CaravanMatCentre, CaravanMatSizeX, CaravanMatSizeY, pointer.uv);
     VrVector2 at    = { point.x, point.y };
 
-    // Held in the left hand, the cards are chosen with the right hand's
-    // laser wherever it points, not only over the mat
-    bool   fanPicks = m_caravanFanHeld && !choosesSlot;
-    VrHand hand     = fanPicks ? VrHand::Right : pointer.hand;
-    bool   aims     = fanPicks ? input.controllers[uint32_t(VrHand::Right)].isActive : pointer.hit;
-    bool   trigger  = fanPicks
-      ? input.hasActions && input.actions.isPressed(VrAction::MenuRightTrigger)
-      : pointer.trigger;
+    // The cards can be off the table. Keep the initiating ray through
+    // the menu's multi-frame navigation to the selected card.
+    bool fanPicks=m_caravanFanHeld && !choosesSlot;
+    auto fanTrigger=[&](VrHand side) {
+      return input.hasActions && input.controllers[uint32_t(side)].isActive &&
+        input.actions.isPressed(side==VrHand::Left ? VrAction::MenuLeftTrigger : VrAction::MenuRightTrigger);
+    };
+    if (fanPicks && !m_caravanTrigger && !m_caravanClick) {
+      if (fanTrigger(VrHand::Right)) m_fanPointer=VrHand::Right;
+      else if (fanTrigger(VrHand::Left)) m_fanPointer=VrHand::Left;
+      else if (!input.controllers[uint32_t(m_fanPointer)].isActive)
+        m_fanPointer=input.controllers[uint32_t(VrHand::Right)].isActive ? VrHand::Right : VrHand::Left;
+    }
+    VrHand hand=fanPicks ? m_fanPointer : pointer.hand;
+    bool aims=fanPicks ? input.controllers[uint32_t(hand)].isActive : pointer.hit;
+    bool trigger=fanPicks ? fanTrigger(hand) : pointer.trigger;
 
     // B and Y are read here, the game gets what they stand for
     m_pad.noButtons = VrGamepadButton::B | VrGamepadButton::Y;

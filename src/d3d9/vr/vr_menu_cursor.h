@@ -53,6 +53,14 @@ namespace dxvk {
      */
     static bool companionWheelShown();
 
+    static void* containerOnTop();
+    static bool focusContainer(void* menu, int focus, int tab);
+    static void* barterOnTop();
+    static bool focusBarter(void* menu, int focus, int tab);
+    static bool dialogueOnTop();
+    static uint32_t menuToken();
+    static const VrPointerState& current();
+
     /**
      * \brief Sets the pointer's state for the next game frame
      *

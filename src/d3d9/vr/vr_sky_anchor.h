@@ -30,6 +30,7 @@ namespace dxvk {
   public:
 
     ~VrSkyAnchor();
+    static VrVector3 sunVector();
 
     /**
      * \brief Redirects the calls that place the sky

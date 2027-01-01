@@ -4,6 +4,7 @@
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
 #include "vr_sneak.h"
+#include "vr_stealth.h"
 
 namespace dxvk {
 
@@ -31,6 +32,7 @@ namespace dxvk {
     if (!found)
       return nullptr;
 
+    stealth::install();
     return std::unique_ptr<VrSneak>(new VrSneak());
   }
 

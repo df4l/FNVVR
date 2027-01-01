@@ -13,9 +13,9 @@ game actions only work during gameplay, and menu actions only work in menus.
 | Right stick | Turn; hold downward to open the quick wheel, move the right hand to an item and release to use it |
 | Right stick click | V.A.T.S. |
 | Right trigger | Attack |
-| Left trigger | Manual magazine handling: take the magazine out, reach behind the left shoulder for a new one, then guide it into the weapon |
+| Left trigger | Operate thrown weapon devices |
 | Right grip | Grab; holster/draw near the right hip or right shoulder, depending on weapon; switch the Pip-Boy light near the left forearm |
-| Left grip | Support the weapon with both hands; a free hand can grab world objects |
+| Left grip | Hold to handle magazines, rounds, slides, bolts and break actions. Reach behind the left shoulder for ammunition. Release to let go. Elsewhere, support the weapon or grab world objects. |
 | A | Activate |
 | B | Jump |
 | X | Reload weapons without manual magazine handling; cycle ammunition while holding a magazine in the left hand; activate a prompt shown at the left hand |
@@ -32,6 +32,21 @@ secondary menu actions, X is alternate, and Y is option. Use the left grip for
 the previous tab or the right grip for the next tab. In the Pip-Boy inventory,
 hold the right grip (the game's RB input) and use the left stick to assign a
 highlighted item to a hotkey slot.
+
+## Barter
+
+Use the left stick for your inventory and the right stick for the vendor.
+Move horizontally to change categories and vertically to scroll. Hold to
+repeat. The last stick moved controls the single highlight. Press A to
+select or X to offer. Lasers and grip tabs are disabled on this screen.
+Quantity prompts use the usual menu controls.
+
+## Containers, bodies and pickpocketing
+
+The full two-list screen uses the same stick controls as barter. Left controls
+your inventory and right controls the other inventory. Move sideways for tabs
+or vertically for items. A selects the highlighted item. X keeps its native
+action. Quick loot and quantity prompts retain their usual controls.
 
 ## Trigger and grip sensitivity
 

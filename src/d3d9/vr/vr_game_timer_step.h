@@ -2,6 +2,15 @@
 
 namespace dxvk {
 
+  // One valid display sample per game tick. Repay bounded phase error
+  // gradually instead of turning alternating render work into simulation jitter.
+  struct VrDisplayClock {
+    double period=0, debt=0;
+    bool fresh=false;
+    void sample(double ms);
+    double step(double realMs);
+  };
+
   /**
    * \brief Shortest frame step given to the game, in milliseconds
    */

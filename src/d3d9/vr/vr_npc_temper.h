@@ -13,8 +13,6 @@ namespace dxvk {
     None,
     /// Says a line the game plays when the player aims or fires near it
     Complain,
-    /// Goes into combat with the player
-    Attack,
   };
 
   /**
@@ -32,10 +30,6 @@ namespace dxvk {
     bool  teammate   = false;
     /// Already in combat
     bool  inCombat   = false;
-    /// Has a recorded line for a weapon aimed at it or a shot fired near it
-    bool  voicedLine = false;
-    /// The player is idolized by one of its factions
-    bool  idolized   = false;
     /// Passes the game's own checks for commenting the player's action
     /// (awake, able to speak, not in combat, reacts to the player's actions)
     bool  canComment = false;
@@ -45,30 +39,7 @@ namespace dxvk {
     bool  coolingDown = false;
   };
 
-  /// ACTOR_AGGRESSION_AGGRESSIVE
-  constexpr float VrNpcAggressive = 1.0f;
-  /// ACTOR_CONFIDENCE_FOOLHARDY
-  constexpr float VrNpcFoolhardy  = 4.0f;
-
-  /**
-   * \brief Whether the actor's temper alone can make it attack
-   *
-   * Foolhardy and at least aggressive, unless it is a companion or already
-   * fighting. Tells whether voicedLine and idolized matter.
-   */
-  bool vrNpcHotTempered(const VrNpcTemper& temper);
-
-  /**
-   * \brief Response of an actor grabbed by the player
-   *
-   * A hot-tempered actor with nothing recorded to say attacks at once,
-   * unless the player is idolized by one of its factions (user,
-   * 2026-11-01). Others say at once a line the game plays when the player
-   * aims or fires near them, if the game's own conditions let them comment
-   * and they have not complained a moment ago (user, 2026-11-01): the timers
-   * of the game that space out remarks are shared by all actors and do not
-   * apply to a grab.
-   */
+  /// A grab can prompt speech, subject to the actor's own cooldown.
   VrNpcGrabResponse vrNpcGrabResponse(const VrNpcTemper& temper);
 
   /**

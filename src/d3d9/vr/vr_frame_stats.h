@@ -117,4 +117,26 @@ namespace dxvk {
 
   };
 
+  // Consecutive stereo submissions only. The runtime's predicted display
+  // schedule is distinct from the host clock and from actual presentation.
+  struct VrFramePacing {
+    struct Distribution {
+      // 0.1 ms bins, with the last bin for >= 200 ms. Keep exact extrema.
+      std::array<uint32_t, 2001> bins = {};
+      double maximum = 0;
+      uint32_t count = 0;
+      void add(double ms);
+      double percentile(unsigned percent) const;
+    };
+
+    Distribution submitted, wake;
+    double period = 0, previousError = 0, errorSum = 0;
+    uint32_t offTarget = 0, alternating = 0, longFrames = 0, stalls = 0;
+    uint32_t scheduleGaps = 0, run = 0, longestRun = 0, worstIndex = 0;
+    VrFrameCycle worst = {};
+    double worstPrediction = 0;
+
+    void add(double budget, double wakeMs, double predictedMs, const VrFrameCycle& endCycle);
+  };
+
 }

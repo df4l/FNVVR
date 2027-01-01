@@ -296,6 +296,16 @@ namespace dxvk {
       projection[14] = gameProjection._43;
     }
 
+    // If the device retained a projection of the opposite depth convention,
+    // use the first-person camera range for the weapon lens.
+    if (lens.kind == VrOpticKind::Scope && (vrGameDepthReversed() ? projection[14] <= 0 : projection[14] >= 0)) {
+      projection = vrComputeEyeProjection(eyeFov, nearDistance, farDistance);
+      if (vrGameDepthReversed()) {
+        projection[10] = 1.0f - projection[10];
+        projection[14] = -projection[14];
+      }
+    }
+
     if (!m_loggedLensProjection) {
       Logger::info(str::format("VR: The scope's lens is tested with the depth ", projection[10], " + ", projection[14],
         " / z, the camera's near ", nearDistance, " far ", farDistance));
@@ -351,6 +361,9 @@ namespace dxvk {
 
     if (!meshCount)
       return;
+
+    if (m_imageReady && lens.kind == VrOpticKind::Scope)
+      vrClearScopeGlass(lens, eye, meshes[0].vertices, projection);
 
     m_lensBounds = bounds;
 

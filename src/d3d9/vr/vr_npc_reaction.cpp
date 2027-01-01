@@ -141,7 +141,7 @@ namespace dxvk {
     g_npcReaction = reaction.get();
     reaction->m_canAssault = VrGameMemory::callsTo(VrGame::ActorAttackAlarmCallSite, VrGame::ActorAttackAlarm);
 
-    Logger::info("VR: Grabbed actors complain as when aimed at or shot near, foolhardy aggressive ones with no recorded line attack unless idolized");
+    Logger::info("VR: Grabbing an actor can prompt a complaint without starting combat");
     return reaction;
   }
 
@@ -154,15 +154,11 @@ namespace dxvk {
     float timer = *commentTimer();
     uint32_t lastAction = player ? reinterpret_cast<LastActionFn>(VrGame::PlayerGetLastAction)(player, nullptr) : 0;
 
-    switch (response) {
-      case VrNpcGrabResponse::Attack:   attack(actor);   break;
-      case VrNpcGrabResponse::Complain: complain(actor); break;
-      case VrNpcGrabResponse::None:                      break;
-    }
+    if (response == VrNpcGrabResponse::Complain)
+      complain(actor);
 
     if (m_loggedReactions < MaxLoggedReactions) {
-      const char* what = response == VrNpcGrabResponse::Attack ? "attacks the player"
-        : response == VrNpcGrabResponse::Complain ? "complains"
+      const char* what = response == VrNpcGrabResponse::Complain ? "complains"
         : temper.complaining ? "says nothing, it is still saying its last complaint"
         : temper.coolingDown ? "says nothing, it complained a moment ago"
         : "says nothing, it cannot comment now";
@@ -171,8 +167,6 @@ namespace dxvk {
         " (aggression ", temper.aggression, ", confidence ", temper.confidence,
         ", strength ", actorValue(actor, VrGame::AvStrength),
         " against the player's ", player ? actorValue(player, VrGame::AvStrength) : 0.0f,
-        !vrNpcHotTempered(temper) ? "" : temper.voicedLine ? ", a recorded line" : ", no recorded line",
-        temper.idolized ? ", idolizes the player" : "",
         temper.teammate ? ", companion" : "", temper.inCombat ? ", in combat" : "", ") ", what,
         "; game's comment timer ", timer, " s, player's last action ", lastAction));
       m_loggedReactions++;
@@ -190,11 +184,6 @@ namespace dxvk {
     temper.canComment  = canComment(actor, temper.teammate, temper.inCombat);
     temper.complaining = complaining(actor);
     temper.coolingDown = m_cooldown.coolingDown(readField<uint32_t>(actor, VrGame::FormId), now());
-
-    if (vrNpcHotTempered(temper)) {
-      temper.idolized   = factionIdolizesPlayer(actor);
-      temper.voicedLine = hasAnyVoicedLine(actor);
-    }
 
     return temper;
   }
@@ -223,16 +212,6 @@ namespace dxvk {
 
   double VrNpcReaction::now() const {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
-  }
-
-
-  bool VrNpcReaction::hasAnyVoicedLine(uint8_t* actor) {
-    for (const ComplaintTopic& topic : ComplaintTopics) {
-      if (hasVoicedLine(actor, topic.index))
-        return true;
-    }
-
-    return false;
   }
 
 
@@ -426,21 +405,6 @@ namespace dxvk {
     m_cooldown.start(actorId, now(), commentInterval());
 
     *commentTimer() = commentInterval();
-  }
-
-
-  void VrNpcReaction::attack(uint8_t* actor) {
-    uint8_t* process = readField<uint8_t*>(actor, VrGame::ActorProcess);
-    uint8_t* player  = *reinterpret_cast<uint8_t* const*>(VrGame::Player);
-
-    if (!process || !player)
-      return;
-
-    // As the script command StartCombat
-    bool guard = virtualFunction<ActorTestFn>(actor, VrGame::ActorIsGuardSlot)(actor, nullptr);
-
-    virtualFunction<EnterCombatFn>(process, VrGame::ProcessEnterCombatSlot)(process, nullptr,
-      actor, player, 1, 1, 0, 0, 0, guard ? 0 : 1, 0, 1, 0, 1, 0);
   }
 
 }

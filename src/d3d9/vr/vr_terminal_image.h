@@ -22,8 +22,10 @@ namespace dxvk {
     bool    shift      = false;
     bool    capsLock   = false;
 
+    int32_t otherKey = -1;
+
     bool operator == (const VrTerminalKeyboardView& other) const {
-      return hoveredKey == other.hoveredKey && pressedKey == other.pressedKey
+      return otherKey == other.otherKey && hoveredKey == other.hoveredKey && pressedKey == other.pressedKey
           && shift == other.shift && capsLock == other.capsLock;
     }
 

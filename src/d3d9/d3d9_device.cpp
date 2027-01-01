@@ -1654,6 +1654,9 @@ namespace dxvk {
           IDirect3DSurface9* pRenderTarget) {
     D3D9DeviceLock lock = LockDevice();
 
+    if (unlikely(m_vrSceneTargets.original && !RenderTargetIndex && pRenderTarget==m_vrSceneTargets.original))
+      pRenderTarget=m_vrSceneTargets.scaled;
+
     if (unlikely(pRenderTarget == nullptr && RenderTargetIndex == 0))
       return D3DERR_INVALIDCALL;
 
@@ -1813,6 +1816,8 @@ namespace dxvk {
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetDepthStencilSurface(IDirect3DSurface9* pNewZStencil) {
     D3D9DeviceLock lock = LockDevice();
 
+    if (unlikely(m_vrSceneTargets.originalZ && pNewZStencil==m_vrSceneTargets.originalZ))
+      pNewZStencil=m_vrSceneTargets.scaledZ;
     D3D9Surface* ds = static_cast<D3D9Surface*>(pNewZStencil);
 
     if (unlikely(ds && !(ds->GetCommonTexture()->Desc()->Usage & D3DUSAGE_DEPTHSTENCIL)))
@@ -2134,6 +2139,15 @@ namespace dxvk {
     if (unlikely(ShouldRecord()))
       return m_recorder->SetViewport(pViewport);
 
+    D3DVIEWPORT9 scaled;
+    const auto& scene=m_vrSceneTargets;
+    if (unlikely(scene.scaled && scene.scaled==m_state.renderTargets[0].ptr() &&
+        !pViewport->X && !pViewport->Y && pViewport->Width==scene.width && pViewport->Height==scene.height)) {
+      scaled=*pViewport;
+      scaled.Width=scene.scaledWidth;
+      scaled.Height=scene.scaledHeight;
+      pViewport=&scaled;
+    }
     if (m_state.viewport == *pViewport)
       return D3D_OK;
 
@@ -2973,6 +2987,13 @@ namespace dxvk {
     if (unlikely(ShouldRecord()))
       return m_recorder->SetScissorRect(pRect);
 
+    RECT scaled;
+    const auto& scene=m_vrSceneTargets;
+    if (unlikely(scene.scaled && scene.scaled==m_state.renderTargets[0].ptr() &&
+        !pRect->left && !pRect->top && pRect->right==LONG(scene.width) && pRect->bottom==LONG(scene.height))) {
+      scaled={0,0,LONG(scene.scaledWidth),LONG(scene.scaledHeight)};
+      pRect=&scaled;
+    }
     if (m_state.scissorRect == *pRect)
       return D3D_OK;
 

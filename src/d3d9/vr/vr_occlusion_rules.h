@@ -5,6 +5,10 @@
 
 namespace dxvk {
 
+  struct VrDepthProjection {
+    float left, top, width, height, offset, scale;
+  };
+
   /**
    * \brief A box along the world axes, in game units
    */
@@ -39,6 +43,8 @@ namespace dxvk {
     float height = 0.0f;
     float minZ   = 0.0f;
     float maxZ   = 1.0f;
+
+    bool depthProjection(bool reversed, VrDepthProjection& result) const;
   };
 
   /**

@@ -239,6 +239,8 @@ namespace dxvk {
      * Valid once the session has begun.
      */
     virtual VrExtent recommendedEyeExtent() const = 0;
+    virtual bool resizeEyeTargets(VrExtent) { return true; }
+    virtual VrExtent maxEyeExtent() const { return {}; }
 
     /**
      * \brief Blocks until the next frame should start

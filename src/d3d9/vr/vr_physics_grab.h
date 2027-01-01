@@ -69,8 +69,8 @@ namespace dxvk {
    * thrown along the hand's move; the limbs of an actor knocked down are held as those of a corpse until it
    * stands up. Holding costs action points and the hands let go when there are
    * none left. The player cannot walk away faster than the actor comes along,
-   * and passes through it. A fast open hand shoves an actor. Being handled
-   * angers an actor, up to an assault on the player.
+   * and passes through it. A fast open hand shoves an actor. Only repeated
+   * shoves can trigger an assault, never holding or throwing an actor.
    *
    * A body held by one hand also turns with the hand: a callback of its
    * spring sets the body's angular velocity towards the rotation it had in

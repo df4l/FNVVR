@@ -1120,6 +1120,19 @@ namespace dxvk {
 
     void ResolveZ();
 
+    // Borrowed only for the duration of DrawWorld_DrawScene.
+    struct VrSceneTargets {
+      IDirect3DSurface9* original;
+      IDirect3DSurface9* originalZ;
+      IDirect3DSurface9* scaled;
+      IDirect3DSurface9* scaledZ;
+      UINT width,height,scaledWidth,scaledHeight;
+    };
+    void SetVrSceneTargets(VrSceneTargets targets) {
+      auto lock=LockDevice();
+      m_vrSceneTargets=targets;
+    }
+
     void TransformImage(
             D3D9CommonTexture*       pResource,
       const VkImageSubresourceRange* pSubresources,
@@ -1256,6 +1269,7 @@ namespace dxvk {
             D3D9ConstantBufferLayout  BoolLayout);
 
   private:
+    VrSceneTargets m_vrSceneTargets = {};
 
     template<bool AllowFlush = true, typename Cmd>
     void EmitCs(Cmd&& command) {
