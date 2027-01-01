@@ -215,3 +215,40 @@ TEST_CASE(world_ao_volume_refresh_respects_movement_and_scene_changes) {
   CHECK(r.due(11,3,2,{},false));
   CHECK(r.due(11,1,3,{},false));
 }
+
+TEST_CASE(world_ao_distance_150_covers_full_range_and_both_eyes) {
+  for (int quality : {512,1024,2048}) {
+    VrAoGrid fine, coarse;
+    fine.begin({}, quality);
+    float end=1200.f*1.5f;
+    coarse.begin({},quality,end);
+    CHECK_NEAR(fine.pitch*fine.side,448.f,0.001f);
+    CHECK(fine.blendEnd() > 0);
+    CHECK(fine.blendEnd()+16.f+4.f*fine.pitch+6.f*fine.pitch < 224.f);
+    float travel=3.f*coarse.pitch;
+    for (float sign : {-1.f,1.f}) {
+      float eye=sign*3.99f*coarse.pitch;
+      coarse.begin({eye,0,0},quality,end);
+      float target=eye+sign*(end+travel);
+      auto p=coarse.local({target,0,0});
+      CHECK(p.x>4.f && p.x<coarse.side-4.f);
+      auto l=coarse.local({eye-2,0,0});
+      auto r=coarse.local({eye+2,0,0});
+      CHECK_NEAR(l.x+(target-eye+2)/coarse.pitch,r.x+(target-eye-2)/coarse.pitch,.0001f);
+    }
+  }
+}
+
+TEST_CASE(world_ao_far_wall_and_live_distance_change) {
+  VrAoGrid g;
+  VrAoGrid::Cells mesh;
+  g.begin({},1024,1800);
+  g.triangle({1500,-120,-100},{1500,120,-100},{1500,0,120},mesh);
+  g.stamp(mesh);
+  CHECK(sample(g,{1500,0,0})==255);
+  float old=g.pitch;
+  CHECK(g.begin({},1024,2400));
+  CHECK(g.pitch>old);
+  CHECK(sample(g,{1500,0,0})==0);
+  CHECK(!g.begin({},1024,2400));
+}

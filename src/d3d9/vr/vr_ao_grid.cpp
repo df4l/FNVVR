@@ -10,13 +10,17 @@ namespace dxvk {
     return {start, start + range};
   }
 
-  bool VrAoGrid::begin(VrVector3 eye, int resolution) {
+  bool VrAoGrid::begin(VrVector3 eye, int resolution, float farEnd) {
     // About 6.4 m across. Move the window in eight-cell increments.
     int n = resolution <= 512 ? 80 : resolution <= 1024 ? 112 : 144;
+    // Separate coarse cascade. Reserve 4 cells for snapping, 3 for travel
+    // and 5 for filtering. Changing pitch invalidates cached cell indices.
+    float oldPitch = pitch;
     pitch = 448.f / n;
+    if (farEnd > 0) pitch = std::max(pitch, farEnd / (n*.5f - 12.f));
     auto snap = [&](float x) { return (std::floor(x / (8*pitch) + .5f)*8 - n/2)*pitch; };
     VrVector3 base = {snap(eye.x), snap(eye.y), snap(eye.z)};
-    bool moved = n != side || base.x != origin.x || base.y != origin.y || base.z != origin.z;
+    bool moved = pitch != oldPitch || n != side || base.x != origin.x || base.y != origin.y || base.z != origin.z;
     origin = base;
     side = n;
     density.assign(n*n*n, 0);

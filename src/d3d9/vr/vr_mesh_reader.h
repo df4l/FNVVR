@@ -51,7 +51,7 @@ namespace dxvk {
   // Start at the loaded cells, not the shadow manager. Traverse actual
   // model groups even when their parent is culled from the camera view.
   template<class Visit>
-  unsigned vrVisitCells(bool actors,Visit visit) {
+  unsigned vrVisitCells(bool actors,Visit visit,bool staticOnly=false) {
     auto tes=vrMeshRead<uintptr_t>(VrGame::TesSingleton,0);
     if (!tes) return 0;
     auto interior=vrMeshRead<uintptr_t>(tes,VrGame::TesInteriorCell);
@@ -69,7 +69,7 @@ namespace dxvk {
       if (!children || count<5 || !VrGameMemory::readable(uintptr_t(children),5*sizeof(uintptr_t))) return;
       // Static objects, dynamic objects, terrain, and optionally actors.
       for (unsigned i:{3u,4u,2u,0u}) {
-        if ((!i && !actors) || !children[i]) continue;
+        if ((staticOnly && (i==4 || i==0)) || (!i && !actors) || !children[i]) continue;
         ++groups;
         visit(children[i]);
       }
@@ -83,7 +83,7 @@ namespace dxvk {
         for (unsigned i=0;i<side*side;++i) if (cells[i]!=current) cell(cells[i]);
       }
     }
-    if (!groups) visit(vrMeshRead<uintptr_t>(tes,VrGame::TesObjectRoot));
+    if (!groups && !staticOnly) visit(vrMeshRead<uintptr_t>(tes,VrGame::TesObjectRoot));
     return groups;
   }
 

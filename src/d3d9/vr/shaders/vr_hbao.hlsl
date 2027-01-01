@@ -5,6 +5,9 @@ float4 ray : register(c0);       // left, top, right-left, bottom-top
 float4 projection : register(c1); // depth = x + y / z, clear value, cell pitch
 float4 pixel : register(c2);     // reciprocal eye size and AO size
 sampler3D occupancy : register(s2);
+sampler3D coarseField : register(s6);
+float4 coarseEye : register(c23); // cells, reciprocal pitch (0 if disabled)
+float4 coarseScale : register(c24); // reciprocal side, fine blend end
 float4 eyeCell : register(c4); // camera in grid cells, reciprocal side
 float4 worldX : register(c5);
 float4 worldY : register(c6);
@@ -92,6 +95,22 @@ float volumeAO(float3 cell, float3 n) {
     return occ / DIRECTIONS;
 }
 
+// Four short taps keep the distant kernel compact even at long draw distances.
+float coarseAO(float3 world, float3 normal) {
+    float3 cell = coarseEye.xyz + world*coarseEye.w;
+    float3 helper = abs(normal.z)<0.95 ? float3(0,0,1) : float3(1,0,0);
+    float3 u = normalize(cross(helper,normal));
+    float3 v = cross(normal,u);
+    float3 centre = (cell + normal*1.45)*coarseScale.x;
+    u *= 1.5*coarseScale.x;
+    v *= 1.5*coarseScale.x;
+    float a = tex3Dlod(coarseField,float4(centre+u,0)).r;
+    float b = tex3Dlod(coarseField,float4(centre-u,0)).r;
+    float c = tex3Dlod(coarseField,float4(centre+v,0)).r;
+    float d = tex3Dlod(coarseField,float4(centre-v,0)).r;
+    return (a+b+c+d)*0.20;
+}
+
 float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     float2 uv = (floor(coord / pixel.xy) + 0.5) * pixel.xy;
     float3 p = positionAt(uv);
@@ -105,7 +124,7 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     float3 edge = min(cell, rcp(eyeCell.w) - cell);
     float margin = min(edge.x,min(edge.y,edge.z));
     // Geometry mode has no screen contribution outside the volume.
-    [branch] if (shadowFade.w==1 && margin<=6.0)
+    [branch] if (shadowFade.w==1 && coarseEye.w==0 && margin<=6.0)
         return float4(1,stored,0,1);
 
     float3 dx = tangentAt(uv,p,float2(pixel.x,0));
@@ -121,10 +140,17 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     float occ = 0;
     [branch] if (shadowFade.w!=1) occ = contacts(uv,p,n,footprint);
 
-    [branch] if (shadowFade.w!=2 && margin > 6.0) {
-        float volumeValue = volumeAO(cell,toWorld(n));
-        // Use the stronger estimate once. Only the volume fades at its edge.
-        occ = max(occ,volumeValue*smoothstep(6.0,18.0,margin));
+    [branch] if (shadowFade.w!=2) {
+        float3 wn = normalize(toWorld(n));
+        // Radial blend about the stereo midpoint, independent of grid snaps.
+        float blend = coarseEye.w>0 ? smoothstep(0.65*coarseScale.y,coarseScale.y,distanceToHead) : 0;
+        float geom = 0;
+        [branch] if (blend<1 && margin>6.0) {
+            geom = volumeAO(cell,wn);
+            if (coarseEye.w==0) geom *= smoothstep(6.0,18.0,margin);
+        }
+        [branch] if (blend>0) geom = lerp(geom,coarseAO(world,wn),blend);
+        occ = max(occ,geom);
     }
     float fade = saturate((shadowFade.y-distanceToHead)/max(shadowFade.y-shadowFade.x,1e-5));
     float obscurance = min(0.95,min(0.30,0.65*occ) * shadowFade.z);

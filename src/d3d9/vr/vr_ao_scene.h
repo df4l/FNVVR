@@ -7,7 +7,7 @@ namespace dxvk {
 
   class VrAoScene {
   public:
-    void update(VrVector3 eye, int resolution);
+    void update(VrVector3 eye, int resolution, float farEnd = 0);
     VrAoGrid grid;
     struct Stats { bool actors=false; unsigned groups=0, shapes=0, unsupported=0, missing=0, decoded=0; } stats;
 
@@ -23,6 +23,7 @@ namespace dxvk {
     void collect(uintptr_t object, uintptr_t data);
     std::unordered_map<uintptr_t, Mesh> m_cache;
     uintptr_t m_root = 0, m_hands = 0;
+    unsigned m_budget = 0;
     unsigned m_nodes = 0, m_triangles = 0;
     std::vector<VrVector3> m_positions;
   };

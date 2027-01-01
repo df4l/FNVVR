@@ -357,11 +357,36 @@ namespace dxvk {
       ++m_updates;
       m_gridMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     }
+    // Coarse geometry is shared by the eyes. Stagger its updates when
+    // possible, but never reuse it across cells, teleports or range edits.
+    m_farReady = !m_farFailed && m_fade.end > m_scene.grid.blendEnd();
+    if (m_farReady) {
+      auto delta = centre - m_farRefresh.centre;
+      float travel = 3.f*m_farScene.grid.pitch;
+      unsigned age = m_frame - m_farRefresh.frame;
+      if (!m_farVolume || root!=m_farRefresh.root || cell!=m_farRefresh.cell
+       || m_farEnd!=m_fade.end || vrDot(delta,delta)>=travel*travel
+       || age>=13 || (age>=11 && !refresh)) {
+        auto start=std::chrono::steady_clock::now();
+        m_farScene.update(centre,m_size,m_fade.end);
+        m_farRefresh={m_frame,root,cell,centre};
+        m_farEnd=m_fade.end;
+        m_farReady=upload(m_farScene.grid,m_farVolume);
+        if (!m_farReady) {
+          m_farFailed=true;
+          m_farVolume=nullptr;
+          Logger::warn("VR: far AO unavailable, keeping near AO");
+        }
+        m_gridMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+      }
+    }
     if (m_frame == 1 || m_frame == 90 || !(m_frame % 900)) {
       const auto& field = m_scene.grid.density;
       auto filled = std::count_if(field.begin(),field.end(),[](uint8_t v){ return v != 0; });
       Logger::info(str::format("VR: world AO x", m_options.strength(), " shadow fade ",
         m_fade.start, " to ", m_fade.end, " units, occupied cells ", filled, "/", field.size(),
+        ", far pitch ",m_farReady ? m_farScene.grid.pitch : 0.f,
+        ", far decoded ",m_farReady ? m_farScene.stats.decoded : 0u,
         ", groups ",m_scene.stats.groups,", opaque ",m_scene.stats.shapes,", unsupported ",m_scene.stats.unsupported,
         ", missing buffers ",m_scene.stats.missing,", decoded ",m_scene.stats.decoded,
         ", completed eye passes in previous window ", m_draws,
@@ -375,14 +400,22 @@ namespace dxvk {
       m_ready=true;
       return;
     }
+    m_ready = upload(grid,m_volume);
+    if (m_ready) ++m_uploads;
+    else {
+      Logger::warn("VR: world AO upload failed, retrying next frame");
+      m_volume=nullptr;
+      m_refresh={};
+    }
+  }
+
+  bool VrWorldAo::upload(const VrAoGrid& grid, Com<IDirect3DVolumeTexture9>& texture) {
     UINT n = grid.side;
     D3DLOCKED_BOX box = {};
-    if ((!m_volume && FAILED(m_device->CreateVolumeTexture(n,n,n,1,D3DUSAGE_DYNAMIC,
-          D3DFMT_L8,D3DPOOL_DEFAULT,&m_volume,nullptr)))
-     || FAILED(m_volume->LockBox(0,&box,nullptr,D3DLOCK_DISCARD))) {
-      Logger::warn("VR: world AO disabled, no writable density volume");
-      m_size = 0;
-      return;
+    if ((!texture && FAILED(m_device->CreateVolumeTexture(n,n,n,1,D3DUSAGE_DYNAMIC,
+          D3DFMT_L8,D3DPOOL_DEFAULT,&texture,nullptr)))
+     || FAILED(texture->LockBox(0,&box,nullptr,D3DLOCK_DISCARD))) {
+      return false;
     }
     if (box.RowPitch == int(n) && box.SlicePitch == int(n*n)) {
       std::memcpy(box.pBits, grid.density.data(), grid.density.size());
@@ -392,12 +425,7 @@ namespace dxvk {
           std::memcpy(static_cast<uint8_t*>(box.pBits)+z*box.SlicePitch+y*box.RowPitch,
             grid.density.data()+(z*n+y)*n,n);
     }
-    m_ready = SUCCEEDED(m_volume->UnlockBox(0));
-    if (m_ready) ++m_uploads;
-    else {
-      m_volume=nullptr;
-      m_refresh={};
-    }
+    return SUCCEEDED(texture->UnlockBox(0));
   }
 
 
@@ -486,7 +514,10 @@ namespace dxvk {
       // bounds view Z for every angle, including asymmetric eye frusta.
       float maxZ=m_fade.end+std::abs(position.x-m_centre.x)
         +std::abs(position.y-m_centre.y)+std::abs(position.z-m_centre.z)+2.f;
-      if (volume && m_options.index[VrGraphics::Mode]==1) {
+      bool distant=volume && m_farReady;
+      const auto& coarse=m_farScene.grid;
+      auto farEye=distant ? coarse.local(position) : VrVector3{};
+      if (volume && !distant && m_options.index[VrGraphics::Mode]==1) {
         float half=grid.side*.5f;
         float x=half+std::abs(eye.x-half), y=half+std::abs(eye.y-half), z=half+std::abs(eye.z-half);
         maxZ=std::min(maxZ,grid.pitch*std::sqrt(x*x+y*y+z*z)+2.f);
@@ -506,16 +537,24 @@ namespace dxvk {
       };
       if (FAILED(m_device->SetPixelShaderConstantF(0, constants, 10))) return false;
       if (m_useAo) {
-        for (auto address : {D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_ADDRESSW})
-          m_device->SetSamplerState(2,address,D3DTADDRESS_CLAMP);
-        m_device->SetSamplerState(2,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);
-        m_device->SetSamplerState(2,D3DSAMP_MAGFILTER,D3DTEXF_LINEAR);
-        m_device->SetSamplerState(2,D3DSAMP_MIPFILTER,D3DTEXF_NONE);
-        m_device->SetSamplerState(2,D3DSAMP_SRGBTEXTURE,FALSE);
-        m_device->SetSamplerState(2,D3DSAMP_MAXMIPLEVEL,0);
+        // Keep the coarse volume separate from the three sunlight samplers.
+        float cascade[] = {farEye.x,farEye.y,farEye.z,distant ? 1.f/coarse.pitch : 0.f,
+          distant ? 1.f/coarse.side : 0.f, distant ? grid.blendEnd() : 1.f,0,0};
+        if (FAILED(m_device->SetPixelShaderConstantF(23,cascade,2))) return false;
+        for (DWORD slot : {2u,6u}) {
+          for (auto address : {D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_ADDRESSW})
+            m_device->SetSamplerState(slot,address,D3DTADDRESS_CLAMP);
+          m_device->SetSamplerState(slot,D3DSAMP_MINFILTER,D3DTEXF_LINEAR);
+          m_device->SetSamplerState(slot,D3DSAMP_MAGFILTER,D3DTEXF_LINEAR);
+          m_device->SetSamplerState(slot,D3DSAMP_MIPFILTER,D3DTEXF_NONE);
+          m_device->SetSamplerState(slot,D3DSAMP_SRGBTEXTURE,FALSE);
+          m_device->SetSamplerState(slot,D3DSAMP_MAXMIPLEVEL,0);
+        }
         if (FAILED(m_device->SetTexture(2, m_volume.ptr()))
+         || FAILED(m_device->SetTexture(6, distant ? m_farVolume.ptr() : nullptr))
          || !pass(m_surface[0].ptr(), nullptr, m_geometry.ptr(), m_size, m_size)) return false;
         m_device->SetTexture(2, nullptr);
+        m_device->SetTexture(6, nullptr);
         for (unsigned i = 0; i < 2; ++i) {
           float axis[] = {i ? 0.0f : step, i ? step : 0.0f, 0, 0};
           if (FAILED(m_device->SetPixelShaderConstantF(3, axis, 1))

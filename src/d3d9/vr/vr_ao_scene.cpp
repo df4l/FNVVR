@@ -31,12 +31,14 @@ namespace dxvk {
     }
   }
 
-  void VrAoScene::update(VrVector3 eye, int resolution) {
+  void VrAoScene::update(VrVector3 eye, int resolution, float farEnd) {
+    m_budget = farEnd > 0 ? TriangleBudget / 4 : TriangleBudget;
+    const float oldPitch = grid.pitch;
     auto root = read<uintptr_t>(VrGame::ShadowSceneNodes,0);
     const auto oldOrigin = grid.origin;
     const int oldSide = grid.side;
-    bool moved = grid.begin(eye,resolution);
-    if (oldSide != grid.side || root != m_root) m_cache.clear();
+    bool moved = grid.begin(eye,resolution,farEnd);
+    if (oldPitch != grid.pitch || oldSide != grid.side || root != m_root) m_cache.clear();
     else if (moved) {
       for (auto& pair : m_cache) {
         Mesh& mesh=pair.second;
@@ -50,8 +52,9 @@ namespace dxvk {
     m_hands = player ? read<uintptr_t>(player,VrGame::PlayerFirstPersonRoot) : 0;
     m_nodes = m_triangles = 0;
     stats={};
-    stats.groups=vrVisitCells(true,[&](uintptr_t node){visit(node,0);});
-    if (!stats.shapes) {
+    // Never bake moving actors or physics objects into the slow cascade.
+    stats.groups=vrVisitCells(farEnd<=0,[&](uintptr_t node){visit(node,0);},farEnd>0);
+    if (!stats.shapes && farEnd<=0) {
       m_nodes=0;
       visit(root,0);
     }
@@ -118,7 +121,7 @@ namespace dxvk {
     if (entry.seen) return;
     bool same = entry.data==data && entry.points==points && entry.indices==indices
              && entry.count==triangles && entry.transform==t;
-    if (same && (!entry.refresh || m_triangles>=TriangleBudget)) {
+    if (same && (!entry.refresh || m_triangles>=m_budget)) {
       ++stats.decoded;
       grid.stamp(entry.cells);
       entry.seen=true;
@@ -126,7 +129,7 @@ namespace dxvk {
     }
 
     // Budget new or moved geometry only. Never reuse stale positions.
-    if (m_triangles>=TriangleBudget) return;
+    if (m_triangles>=m_budget) return;
     m_triangles+=triangles;
     bool clipped=false;
     auto& cells=entry.cells;

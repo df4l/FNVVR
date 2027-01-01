@@ -55,7 +55,12 @@ namespace dxvk {
     Com<IDirect3DTexture9> m_depth, m_ao[2];
     Com<IDirect3DSurface9> m_surface[2];
     Com<IDirect3DStateBlock9> m_state;
-    VrAoScene m_scene;
+    VrAoScene m_scene, m_farScene;
+    VrAoRefresh m_farRefresh;
+    Com<IDirect3DVolumeTexture9> m_farVolume;
+    float m_farEnd = 0;
+    bool m_farReady = false, m_farFailed = false;
+    bool upload(const VrAoGrid& grid, Com<IDirect3DVolumeTexture9>& texture);
     VrAoRefresh m_refresh;
     std::vector<uint8_t> m_previous;
     unsigned m_updates=0, m_uploads=0;
