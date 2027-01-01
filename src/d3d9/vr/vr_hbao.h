@@ -2,6 +2,7 @@
 
 #include "../d3d9_include.h"
 #include "vr_ao_scene.h"
+#include "vr_sun.h"
 #include "../../util/com/com_pointer.h"
 
 namespace dxvk {
@@ -26,6 +27,7 @@ namespace dxvk {
     Com<IDirect3DSurface9> m_surface[2];
     Com<IDirect3DStateBlock9> m_state;
     VrAoScene m_scene;
+    VrSun m_sun;
     Com<IDirect3DVolumeTexture9> m_volume;
     bool m_ready = false;
     bool m_warned = false;

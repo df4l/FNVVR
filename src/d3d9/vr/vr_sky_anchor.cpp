@@ -23,6 +23,7 @@ namespace dxvk {
       uint8_t bytes[24] = { };
     };
 
+    VrVector3 g_sunVector;
     VrSkyAnchor* g_skyAnchor = nullptr;
 
     void moveRoot(uintptr_t root, const VrVector3& position) {
@@ -57,6 +58,10 @@ namespace dxvk {
 
   }
 
+
+  VrVector3 VrSkyAnchor::sunVector() {
+    return g_skyAnchor ? g_sunVector : VrVector3{};
+  }
 
   VrSkyAnchor::~VrSkyAnchor() {
     // The patched calls stay in place and fall through to the game's function
@@ -93,6 +98,15 @@ namespace dxvk {
     if (g_skyAnchor) {
       faceGlareToEye(sun);
       g_skyAnchor->moveRoots();
+      // The glare is parented to the weather root, moved to this eye above.
+      if (auto eye = g_skyAnchor->m_eyePosition) {
+        g_sunVector = {};
+        auto glare = sun ? *reinterpret_cast<uintptr_t*>(uintptr_t(sun)+VrGame::SunGlareNode) : 0;
+        if (glare) {
+          auto p = *reinterpret_cast<const VrVector3*>(glare+VrGame::ObjectWorldTranslation);
+          g_sunVector = {p.x-eye->x,p.y-eye->y,p.z-eye->z};
+        }
+      }
     }
 
     return sun;

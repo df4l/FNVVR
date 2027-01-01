@@ -143,10 +143,67 @@ float4 BilateralPS(float2 uv : TEXCOORD0) : COLOR0 {
     return float4(sum/total,center.y,0,1);
 }
 
+// Shared light-space depth maps. The scene depth only identifies the receiver.
+// D3D9 rasterises at integer centres. Convert to texture centres before PCF.
+sampler2D sunNear : register(s3);
+sampler2D sunMid : register(s4);
+sampler2D sunFar : register(s5);
+float4 sunlight : register(c10); // opacity, reciprocal resolution, split distances
+float4 nearX : register(c11);
+float4 nearY : register(c12);
+float4 nearZ : register(c13);
+float4 nearBias : register(c14);
+float4 midX : register(c15);
+float4 midY : register(c16);
+float4 midZ : register(c17);
+float4 midBias : register(c18);
+float4 farX : register(c19);
+float4 farY : register(c20);
+float4 farZ : register(c21);
+float4 farBias : register(c22);
+
+float sunPCF(sampler2D mapZ, float4 p, float4 x, float4 y, float4 z, float bias) {
+    float2 uv = float2(dot(p,x),dot(p,y))*float2(0.5,-0.5)+0.5;
+    float receiver = dot(p,z)-bias;
+    if (any(uv<=0) || any(uv>=1) || receiver<=0 || receiver>=1) return 0;
+    float2 texel = uv/sunlight.y;
+    float2 f = frac(texel);
+    float2 baseUV = (floor(texel)+0.5)*sunlight.y;
+    float2 stepUV = float2(sunlight.y,0);
+    float4 depths;
+    depths.x = tex2Dlod(mapZ,float4(baseUV,0,0)).r;
+    depths.y = tex2Dlod(mapZ,float4(baseUV+stepUV.xy,0,0)).r;
+    depths.z = tex2Dlod(mapZ,float4(baseUV+stepUV.yx,0,0)).r;
+    depths.w = tex2Dlod(mapZ,float4(baseUV+stepUV.xx,0,0)).r;
+    float4 shadowed = step(depths,receiver.xxxx);
+    return lerp(lerp(shadowed.x,shadowed.y,f.x),lerp(shadowed.z,shadowed.w,f.x),f.y);
+}
+
+float sunVisibility(float2 uv, float depth) {
+    float3 world = toWorld(float3(ray.xy+uv*ray.zw,1)*depth);
+    float dist = length(world+eyeOffset.xyz);
+    float t = dist/max(shadowFade.y,1.e-5);
+    [branch] if (t>=1) return 1;
+    float4 p = float4(world,1);
+    float blendA = smoothstep(sunlight.z-.02,sunlight.z,t);
+    float blendB = smoothstep(sunlight.w-.04,sunlight.w,t);
+    float shade = 0;
+    [branch] if (blendA<1)
+        shade = sunPCF(sunNear,p,nearX,nearY,nearZ,nearBias.x);
+    [branch] if (blendA>0 && blendB<1)
+        shade = lerp(shade,sunPCF(sunMid,p,midX,midY,midZ,midBias.x),blendA);
+    [branch] if (blendB>0)
+        shade = lerp(shade,sunPCF(sunFar,p,farX,farY,farZ,farBias.x),blendB);
+    float fade = saturate((shadowFade.y-dist)/max(shadowFade.y-shadowFade.x,1.e-5));
+    return 1-sunlight.x*shade*fade;
+}
+
 // Reconstruct at eye resolution, rejecting samples across depth discontinuities.
 float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     float z = depthAt(uv);
     [branch] if (z <= 0 || z >= shadowFade.y + length(eyeOffset.xyz)) return 1.0;
+    float sun = 1;
+    [branch] if (sunlight.x>0) sun = sunVisibility(uv,z);
     z = min(z,65000.0);
     float2 pos = uv / pixel.zw - 0.5;
     float2 base = floor(pos);
@@ -162,5 +219,5 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
         }
     }
     float visibility = total > 0.001 ? sum/max(total,0.001) : 1.0;
-    return float4(visibility.xxx,1);
+    return float4(visibility.xxx*sun,1);
 }

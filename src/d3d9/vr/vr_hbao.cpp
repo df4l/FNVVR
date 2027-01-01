@@ -216,7 +216,7 @@ namespace dxvk {
       for (DWORD i = 1; i < 4; ++i)
         if (rt[i]) m_device->SetRenderTarget(i, nullptr);
       m_device->SetVertexShader(nullptr);
-      m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+
       m_device->SetStreamSourceFreq(0, 1);
       m_device->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
       m_device->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
@@ -228,6 +228,8 @@ namespace dxvk {
       m_device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
       m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xffffffffu);
       m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
+      m_sun.update(m_device,m_frame,m_centre,m_fade.end,m_size);
+      if (FAILED(m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1))) return false;
       for (DWORD i = 0; i < 2; ++i) {
         m_device->SetSamplerState(i, D3DSAMP_MINFILTER, D3DTEXF_POINT);
         m_device->SetSamplerState(i, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
@@ -270,6 +272,7 @@ namespace dxvk {
         if (FAILED(m_device->SetPixelShaderConstantF(3, axis, 1))
          || !pass(m_surface[1-i].ptr(), m_ao[i].ptr(), m_filter.ptr(), m_size, m_size)) return false;
       }
+      if (!m_sun.bind(m_device,position,m_size)) return false;
       // Multiply RGB in place. Keep the game's HDR alpha untouched.
       m_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
       m_device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);

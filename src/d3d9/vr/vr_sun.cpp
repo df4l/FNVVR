@@ -1,0 +1,230 @@
+#include "vr_sun.h"
+#include "vr_sky_anchor.h"
+#include "vr_mesh_reader.h"
+#include "../../util/log/log.h"
+#include "../../util/util_string.h"
+#include <cstring>
+
+namespace dxvk {
+  void VrSun::visit(uintptr_t obj, const VrSunMap& map, unsigned level) {
+    if (!obj || obj==m_hands || obj==m_sky || obj==m_weather || level>48 || m_nodes>=40000) return;
+    ++m_nodes;
+    if (vrMeshRead<uint32_t>(obj,VrGame::ObjectFlags)&VrGame::ObjectAppCulled) return;
+    auto bound=vrMeshRead<uintptr_t>(obj,VrGame::ObjectWorldBound);
+    float radius=bound ? vrMeshRead<float>(bound,12) : 0;
+    if (level>1 && radius>0 && !map.overlaps(vrMeshRead<VrVector3>(bound,0),radius)) return;
+    if (auto node=vrGameAsNode(obj)) {
+      auto name=vrMeshRead<const char*>(node,VrGame::ObjectName);
+      if (name && !std::strncmp(name,"Bip01",5)) return;
+      auto children=vrMeshRead<const uintptr_t*>(node,VrGame::NodeChildren);
+      auto count=vrMeshRead<uint16_t>(node,VrGame::NodeChildCount);
+      for (unsigned i=0; children && i<count && m_nodes<40000; ++i)
+        visit(children[i],map,level+1);
+      return;
+    }
+    if (!(radius>=std::max(3.f,map.texel))) return;
+    using GeometryFn=uintptr_t (__fastcall*)(uintptr_t,void*);
+    auto fn=vrMeshRead<GeometryFn>(vrMeshRead<uintptr_t>(obj,0),VrGame::ObjectGetAsGeometrySlot);
+    auto geom=fn(obj,nullptr);
+    if (!geom || vrMeshRead<uintptr_t>(geom,VrGame::GeometrySkinInstance)) return;
+    auto alpha=vrMeshRead<uintptr_t>(geom,VrGame::GeometryAlphaProperty);
+    if (alpha && (vrMeshRead<uint16_t>(alpha,VrGame::AlphaPropertyFlags)&0x201)) return;
+    m_candidates.push_back({geom,radius});
+  }
+
+  void VrSun::gather(const VrSunMap& map) {
+    m_vertices.clear();
+    m_candidates.clear();
+    m_nodes=0;
+    visit(m_root,map,0);
+    // Keep architecture ahead of small clutter when a cell exceeds the budget.
+    std::stable_sort(m_candidates.begin(),m_candidates.end(),
+      [](Candidate a,Candidate b) { return a.radius>b.radius; });
+    // Retain at most ~9 MiB of expanded vertices in the 32-bit process.
+    for (auto it=m_cache.begin();it!=m_cache.end();) {
+      if (m_frame-it->second.stamp>200) {
+        m_cachedVertices-=it->second.vertices.size();
+        it=m_cache.erase(it);
+      } else ++it;
+    }
+    unsigned budget=240000;
+    for (auto item : m_candidates) {
+      auto data=vrMeshRead<uintptr_t>(item.object,VrGame::GeometryModelData);
+      if (!data) continue;
+      auto type=vrMeshRead<uintptr_t>(data,0);
+      if (type!=VrGame::TriShapeDataVtable && type!=VrGame::TriStripsDataVtable) continue;
+      auto count=vrMeshRead<uint16_t>(data,VrGame::GeometryDataVertexCount);
+      auto points=vrMeshRead<uintptr_t>(data,VrGame::GeometryDataVertices);
+      auto triangles=vrMeshRead<uint16_t>(data,VrGame::GeometryTriangleCount);
+      auto indices=vrMeshRead<uintptr_t>(data,type==VrGame::TriShapeDataVtable?VrGame::ShapeIndexData:VrGame::StripIndexData);
+      if (!points || !indices || !triangles || count<3 || triangles>budget) continue;
+      auto t=vrMeshRead<std::array<float,13>>(item.object,VrGame::ObjectWorldRotation);
+      auto it=m_cache.find(item.object);
+      if (it!=m_cache.end()) {
+        auto& mesh=it->second;
+        if (mesh.data==data && mesh.points==points && mesh.indices==indices &&
+            mesh.count==count && mesh.triangles==triangles && mesh.transform==t) {
+          m_vertices.insert(m_vertices.end(),mesh.vertices.begin(),mesh.vertices.end());
+          mesh.stamp=m_frame;
+          budget-=triangles;
+          if (!budget) break;
+          continue;
+        }
+        m_cachedVertices-=mesh.vertices.size();
+        m_cache.erase(it);
+      }
+      size_t first=m_vertices.size();
+      if (vrReadTriangles(data,type,count,points,triangles,indices,t,m_points,[](VrVector3){},
+          [&](unsigned a,unsigned b,unsigned c) {
+            m_vertices.push_back(m_points[a]);
+            m_vertices.push_back(m_points[b]);
+            m_vertices.push_back(m_points[c]);
+          })) {
+        budget-=triangles;
+        size_t length=m_vertices.size()-first;
+        if (length && m_cachedVertices+length<=720000 && m_cache.size()<4096) {
+          auto& mesh=m_cache[item.object];
+          mesh.data=data;
+          mesh.points=points;
+          mesh.indices=indices;
+          mesh.count=count;
+          mesh.triangles=triangles;
+          mesh.transform=t;
+          mesh.stamp=m_frame;
+          mesh.vertices.assign(m_vertices.begin()+first,m_vertices.end());
+          m_cachedVertices+=length;
+        }
+      }
+      if (!budget) break;
+    }
+  }
+
+  bool VrSun::render(IDirect3DDevice9* d, Cascade& c, UINT size) {
+    constexpr auto format=D3DFORMAT(MAKEFOURCC('I','N','T','Z'));
+    if (!m_dummy && FAILED(d->CreateRenderTarget(size,size,D3DFMT_X8R8G8B8,D3DMULTISAMPLE_NONE,
+        0,FALSE,&m_dummy,nullptr))) return false;
+    if (!c.texture && (FAILED(d->CreateTexture(size,size,1,D3DUSAGE_DEPTHSTENCIL,format,
+        D3DPOOL_DEFAULT,&c.texture,nullptr)) || FAILED(c.texture->GetSurfaceLevel(0,&c.depth)))) return false;
+    D3DMATRIX identity={}, projection={};
+    for (int i=0;i<4;i++) {
+      identity.m[i][i]=1;
+      for (int j=0;j<3;j++) projection.m[i][j]=c.map.row[j][i];
+    }
+    projection.m[3][3]=1;
+    D3DVIEWPORT9 vp={0,0,size,size,0,1};
+    for (DWORD i=3;i<6;i++) d->SetTexture(i,nullptr);
+    if (FAILED(d->SetRenderTarget(0,m_dummy.ptr())) || FAILED(d->SetDepthStencilSurface(c.depth.ptr()))
+     || FAILED(d->SetViewport(&vp)) || FAILED(d->Clear(0,nullptr,D3DCLEAR_ZBUFFER,0,1.f,0))
+     || FAILED(d->SetVertexShader(nullptr)) || FAILED(d->SetPixelShader(nullptr))
+     || FAILED(d->SetFVF(D3DFVF_XYZ)) || FAILED(d->SetTransform(D3DTS_WORLD,&identity))
+     || FAILED(d->SetTransform(D3DTS_VIEW,&identity)) || FAILED(d->SetTransform(D3DTS_PROJECTION,&projection))) return false;
+    d->SetTextureStageState(0,D3DTSS_COLOROP,D3DTOP_SELECTARG1);
+    d->SetTextureStageState(0,D3DTSS_COLORARG1,D3DTA_DIFFUSE);
+    d->SetTextureStageState(0,D3DTSS_ALPHAOP,D3DTOP_DISABLE);
+    d->SetTextureStageState(1,D3DTSS_COLOROP,D3DTOP_DISABLE);
+    d->SetRenderState(D3DRS_VERTEXBLEND,D3DVBF_DISABLE);
+    d->SetRenderState(D3DRS_INDEXEDVERTEXBLENDENABLE,FALSE);
+    d->SetRenderState(D3DRS_CLIPPING,TRUE);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE,0);
+    d->SetRenderState(D3DRS_ZENABLE,D3DZB_TRUE);
+    d->SetRenderState(D3DRS_ZWRITEENABLE,TRUE);
+    d->SetRenderState(D3DRS_ZFUNC,D3DCMP_LESS);
+    d->SetRenderState(D3DRS_DEPTHBIAS,0);
+    float slope=1.5f;
+    DWORD bits;
+    std::memcpy(&bits,&slope,sizeof(bits));
+    d->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS,bits);
+    for (size_t i=0;i<m_vertices.size();) {
+      auto n=std::min<size_t>(60000,m_vertices.size()-i);
+      if (FAILED(d->DrawPrimitiveUP(D3DPT_TRIANGLELIST,UINT(n/3),m_vertices.data()+i,sizeof(VrVector3)))) return false;
+      i+=n;
+    }
+    return true;
+  }
+
+  void VrSun::update(IDirect3DDevice9* d, unsigned frame, VrVector3 centre, float range, UINT size) {
+    if (m_failed || frame==m_frame) return;
+    m_frame=frame;
+    m_strength=0;
+    auto sun=VrSunMap::unit(VrSkyAnchor::sunVector());
+    auto root=vrMeshRead<uintptr_t>(VrGame::ShadowSceneNodes,0);
+    auto player=vrMeshRead<uintptr_t>(VrGame::Player,0);
+    auto cell=player ? vrMeshRead<uintptr_t>(player,0x40) : 0; // TESObjectREFR::parentCell
+    // TESObjectCELL::cellFlags bit 0 is interior. World space changes invalidate all cascades.
+    auto world=cell && !(vrMeshRead<uint8_t>(cell,0x24)&1) ? vrMeshRead<uintptr_t>(cell,0xC0) : 0;
+    if (!world || !root || sun.z<=.025f || !(range>0) || !std::isfinite(range)) {
+      m_world=0;
+      return;
+    }
+    if (root!=m_root || world!=m_world) {
+      for (auto& c:m_maps) c.stamp=0;
+      m_next=0;
+      m_cache.clear();
+      m_cachedVertices=0;
+    }
+    m_world=world;
+    m_root=root;
+    m_hands=vrMeshRead<uintptr_t>(player,VrGame::PlayerFirstPersonRoot);
+    m_sky=vrMeshRead<uintptr_t>(VrGame::SkyRoot,0);
+    m_weather=vrMeshRead<uintptr_t>(VrGame::WeatherRoot,0);
+    // Overlap leaves space for camera motion and a smooth transition.
+    float radii[3];
+    for (unsigned i=0;i<3;i++) radii[i]=range*VrSunMap::radii[i];
+    for (unsigned j=0;j<3;j++) {
+      unsigned i=(m_next+j)%3;
+      auto& c=m_maps[i];
+      if (c.stamp && frame-c.stamp<180 && !c.map.stale(centre,sun,radii[i])) continue;
+      c.map.setup(centre,sun,radii[i],size);
+      gather(c.map);
+      bool ok=render(d,c,size);
+      d->SetDepthStencilSurface(nullptr);
+      d->SetRenderState(D3DRS_ZENABLE,FALSE);
+      d->SetRenderState(D3DRS_ZWRITEENABLE,FALSE);
+      d->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS,0);
+      d->SetRenderState(D3DRS_COLORWRITEENABLE,7);
+      if (!ok) {
+        Logger::warn("VR: sun depth pass failed, continuing with AO only");
+        m_failed=true;
+        return;
+      }
+      if (!c.stamp) Logger::info(str::format("VR: sun cascade ",i," size ",size,
+        " radius ",radii[i]," triangles ",m_vertices.size()/3));
+      c.stamp=frame;
+      m_next=(i+1)%3;
+      break;
+    }
+    for (unsigned i=0;i<3;i++) {
+      auto& c=m_maps[i];
+      if (!c.stamp || c.map.radius!=radii[i] || VrSunMap::dot3(c.map.light,sun)<.9995f) return;
+      VrVector3 delta={centre.x-c.map.centre.x,centre.y-c.map.centre.y,centre.z-c.map.centre.z};
+      if (VrSunMap::dot3(delta,delta)>.0144f*radii[i]*radii[i]) return;
+    }
+    m_strength=.42f*std::clamp((sun.z-.025f)/.14f,0.f,1.f);
+  }
+
+  bool VrSun::bind(IDirect3DDevice9* d, VrVector3 eye, UINT size) {
+    float params[]={m_strength,1.f/size,VrSunMap::splits[0],VrSunMap::splits[1]};
+    if (FAILED(d->SetPixelShaderConstantF(10,params,1))) return false;
+    if (!m_strength) return true;
+    for (unsigned i=0;i<3;i++) {
+      auto& c=m_maps[i];
+      float rows[4][4]={};
+      for (int j=0;j<3;j++) {
+        std::copy_n(c.map.row[j],3,rows[j]);
+        rows[j][3]=VrSunMap::project(c.map.row[j],eye);
+      }
+      rows[3][0]=std::max(.08f,.4f*c.map.texel)/(2*c.map.reach);
+      DWORD slot=3+i;
+      d->SetSamplerState(slot,D3DSAMP_MINFILTER,D3DTEXF_POINT);
+      d->SetSamplerState(slot,D3DSAMP_MAGFILTER,D3DTEXF_POINT);
+      d->SetSamplerState(slot,D3DSAMP_MIPFILTER,D3DTEXF_NONE);
+      d->SetSamplerState(slot,D3DSAMP_ADDRESSU,D3DTADDRESS_CLAMP);
+      d->SetSamplerState(slot,D3DSAMP_ADDRESSV,D3DTADDRESS_CLAMP);
+      d->SetSamplerState(slot,D3DSAMP_SRGBTEXTURE,FALSE);
+      d->SetSamplerState(slot,D3DSAMP_MAXMIPLEVEL,0);
+      if (FAILED(d->SetTexture(slot,c.texture.ptr()))
+       || FAILED(d->SetPixelShaderConstantF(11+4*i,rows[0],4))) return false;
+    }
+    return true;
+  }
+}

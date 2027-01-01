@@ -1,3 +1,4 @@
+#include "vr_mesh_reader.h"
 #include "vr_ao_scene.h"
 #include "vr_game_nodes.h"
 #include "vr_game_memory.h"
@@ -119,47 +120,15 @@ namespace dxvk {
     // Budget new or moved geometry only. Never reuse stale positions.
     if (m_triangles>=TriangleBudget) return;
     m_triangles+=triangles;
-    if (!VrGameMemory::readable(points,size_t(count)*sizeof(VrVector3))) return;
-    uint32_t strips=0, total=triangles*3u;
-    const uint16_t* lengths=nullptr;
-    if (type==VrGame::TriStripsDataVtable) {
-      strips=read<uint16_t>(data,VrGame::StripCount);
-      lengths=read<const uint16_t*>(data,VrGame::StripLengths);
-      if (!strips || !lengths || !VrGameMemory::readable(uintptr_t(lengths),strips*2)) return;
-      total=0;
-      for (unsigned i=0;i<strips;++i) {
-        if (lengths[i]<3) return;
-        total+=lengths[i];
-        if (total>triangles+2*strips) return;
-      }
-    } else if (read<uint32_t>(data,VrGame::ShapeIndexCount)!=total) return;
-    if (!VrGameMemory::readable(indices,total*2)) return;
-    auto src=reinterpret_cast<const VrVector3*>(points);
-    m_positions.resize(count);
     bool clipped=false;
-    for (unsigned i=0;i<count;++i) {
-      auto v=src[i];
-      auto row=[&](int k) { return t[9+k]+t[12]*(t[3*k]*v.x+t[3*k+1]*v.y+t[3*k+2]*v.z); };
-      m_positions[i]={row(0),row(1),row(2)};
-      clipped |= !grid.overlaps(m_positions[i],0);
-    }
-    auto idx=reinterpret_cast<const uint16_t*>(indices);
     auto& cells=entry.cells;
     cells.clear();
-    auto emit=[&](unsigned i) {
-      unsigned a=idx[i], b=idx[i+1], c=idx[i+2];
-      if (a<count && b<count && c<count && a!=b && b!=c && a!=c && cells.size()<131072)
-        grid.triangle(m_positions[a],m_positions[b],m_positions[c],cells);
-    };
-    if (strips) {
-      unsigned base=0;
-      for (unsigned i=0;i<strips;++i) {
-        for (unsigned j=2;j<lengths[i];++j) emit(base+j-2);
-        base+=lengths[i];
-      }
-    } else {
-      for (unsigned i=0;i<total;i+=3) emit(i);
-    }
+    if (!vrReadTriangles(data,type,count,points,triangles,indices,t,m_positions,
+      [&](VrVector3 p) { clipped |= !grid.overlaps(p,0); },
+      [&](unsigned a,unsigned b,unsigned c) {
+        if (cells.size()<131072)
+          grid.triangle(m_positions[a],m_positions[b],m_positions[c],cells);
+      })) return;
     std::sort(cells.begin(),cells.end());
     cells.erase(std::unique(cells.begin(),cells.end()),cells.end());
     entry.refresh=false;
