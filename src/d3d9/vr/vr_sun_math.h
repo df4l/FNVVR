@@ -4,6 +4,22 @@
 #include <cmath>
 
 namespace dxvk {
+  struct VrSunDirection {
+    VrVector3 light={};
+    unsigned missing=0;
+    VrVector3 sample(VrVector3 unit) {
+      // The glare node can disappear for a few frames. Only bridge
+      // missing samples, never a valid below-horizon direction.
+      if (unit.x==0 && unit.y==0 && unit.z==0 && missing<8) {
+        ++missing;
+        return light;
+      }
+      if (unit.x!=0 || unit.y!=0 || unit.z!=0) missing=0;
+      light=unit;
+      return light;
+    }
+  };
+
   // Orthographic light camera. Rows map absolute game positions to D3D clip space.
   struct VrSunMap {
     static constexpr float radii[3]={.16f,.46f,1.18f};
@@ -52,9 +68,15 @@ namespace dxvk {
           && std::abs(project(row[1],p))<=1+r/radius
           && std::abs(project(row[2],p)-.5f)<=.5f+r/(2*reach);
     }
+    // Coverage is wider than the refresh threshold. During a rebuild
+    // use a coarser map only if this map can no longer cover its split.
+    bool covers(VrVector3 head, VrVector3 sun, float extent) const {
+      VrVector3 d={head.x-centre.x,head.y-centre.y,head.z-centre.z};
+      return radius==extent && dot3(d,d)<=.0144f*extent*extent && dot3(light,sun)>=.9995f;
+    }
     bool stale(VrVector3 head, VrVector3 sun, float extent) const {
       VrVector3 d={head.x-centre.x,head.y-centre.y,head.z-centre.z};
-      return radius!=extent || dot3(d,d)>.0064f*extent*extent || dot3(light,sun)<.999998f;
+      return radius!=extent || dot3(d,d)>.0064f*extent*extent || dot3(light,sun)<.999985f;
     }
   };
 }

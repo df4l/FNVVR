@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <cstdint>
 #include "vr_types.h"
 
 namespace dxvk {
@@ -9,6 +10,17 @@ namespace dxvk {
     float start = 0, end = 0;
     static constexpr float Strength = 3.f;
     static VrAoRange fromShadows(float start, float range);
+  };
+
+  struct VrAoRefresh {
+    unsigned frame = 0;
+    uintptr_t root = 0, cell = 0;
+    VrVector3 centre = {};
+    bool due(unsigned now, uintptr_t scene, uintptr_t location, VrVector3 p, bool actors) const {
+      float x=p.x-centre.x, y=p.y-centre.y, z=p.z-centre.z;
+      return !frame || root!=scene || cell!=location || now-frame >= (actors ? 2u : 3u)
+          || x*x+y*y+z*z >= 16.f*16.f;
+    }
   };
 
   // One world-aligned field shared by all views. Integer origins keep cell

@@ -78,6 +78,7 @@ namespace dxvk {
       float radius=boneRadius(read<const char*>(node,VrGame::ObjectName));
       if (radius>0) {
         auto joint=read<VrVector3>(node,VrGame::ObjectWorldTranslation);
+        stats.actors=true;
         grid.sphere(joint,radius);
         // Link neighbouring joints without bridging unrelated attachments.
         auto parent=read<uintptr_t>(node,VrGame::ObjectParent);

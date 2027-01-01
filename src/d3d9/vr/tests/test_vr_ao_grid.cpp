@@ -202,3 +202,16 @@ TEST_CASE(world_ao_packed_vertices_populate_the_grid) {
   for (auto& vertex:mesh) vertex.p={};
   CHECK(!unpack());
 }
+
+TEST_CASE(world_ao_volume_refresh_respects_movement_and_scene_changes) {
+  VrAoRefresh r;
+  CHECK(r.due(1,1,2,{},false));
+  r={10,1,2,{}};
+  CHECK(!r.due(11,1,2,{1,0,0},true));
+  CHECK(!r.due(12,1,2,{},false));
+  CHECK(r.due(12,1,2,{},true));
+  CHECK(r.due(13,1,2,{},false));
+  CHECK(r.due(11,1,2,{16,0,0},false));
+  CHECK(r.due(11,3,2,{},false));
+  CHECK(r.due(11,1,3,{},false));
+}

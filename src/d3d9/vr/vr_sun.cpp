@@ -4,6 +4,7 @@
 #include "../../util/log/log.h"
 #include "../../util/util_string.h"
 #include <cstring>
+#include <chrono>
 
 namespace dxvk {
   void VrSun::visit(uintptr_t obj, const VrSunMap& map, unsigned level) {
@@ -46,7 +47,7 @@ namespace dxvk {
       [](Candidate a,Candidate b) { return a.radius>b.radius; });
     // Retain at most ~9 MiB of expanded vertices in the 32-bit process.
     for (auto it=m_cache.begin();it!=m_cache.end();) {
-      if (m_frame-it->second.stamp>200) {
+      if (m_frame-it->second.stamp>800) {
         m_cachedVertices-=it->second.vertices.size();
         it=m_cache.erase(it);
       } else ++it;
@@ -150,12 +151,19 @@ namespace dxvk {
     if (m_failed || frame==m_frame) return;
     m_frame=frame;
     m_strength=0;
-    auto sun=VrSunMap::unit(VrSkyAnchor::sunVector());
+    if (frame==90 || frame%900==0) {
+      Logger::info(str::format("VR: sun size ",size,", map rebuilds ",m_rebuilds,
+        ", active frames ",m_rendered,", CPU ms/rebuild ",m_rebuildMs/std::max(1u,m_rebuilds)));
+      m_rebuilds=m_rendered=0;
+      m_rebuildMs=0;
+    }
     auto root=vrMeshRead<uintptr_t>(VrGame::ShadowSceneNodes,0);
     auto player=vrMeshRead<uintptr_t>(VrGame::Player,0);
     auto cell=player ? vrMeshRead<uintptr_t>(player,0x40) : 0; // TESObjectREFR::parentCell
     // TESObjectCELL::cellFlags bit 0 is interior. World space changes invalidate all cascades.
     auto world=cell && !(vrMeshRead<uint8_t>(cell,0x24)&1) ? vrMeshRead<uintptr_t>(cell,0xC0) : 0;
+    if (world!=m_world || root!=m_root) m_direction={};
+    auto sun=m_direction.sample(VrSunMap::unit(VrSkyAnchor::sunVector()));
     if (!world || !root || sun.z<=.025f || !(range>0) || !std::isfinite(range)) {
       m_world=0;
       return;
@@ -174,12 +182,27 @@ namespace dxvk {
     // Overlap leaves space for camera motion and a smooth transition.
     float radii[3];
     for (unsigned i=0;i<3;i++) radii[i]=range*VrSunMap::radii[i];
+    // Build the far map first so it can fill both nearer splits during
+    // startup, teleportation or a time jump. Budget one map per pair.
+    unsigned urgent=3;
+    for (unsigned i=0;i<3;i++)
+      if (!m_maps[i].stamp || !m_maps[i].map.covers(centre,sun,radii[i])) urgent=i;
     for (unsigned j=0;j<3;j++) {
-      unsigned i=(m_next+j)%3;
+      unsigned i=urgent<3 ? urgent : (m_next+j)%3;
       auto& c=m_maps[i];
-      if (c.stamp && frame-c.stamp<180 && !c.map.stale(centre,sun,radii[i])) continue;
-      c.map.setup(centre,sun,radii[i],size);
-      gather(c.map);
+      if (urgent==3 && (frame<c.retry || (frame-c.stamp<540 && !c.map.stale(centre,sun,radii[i])))) continue;
+      auto start=std::chrono::steady_clock::now();
+      VrSunMap next;
+      next.setup(centre,sun,radii[i],size);
+      gather(next);
+      // Do not clear a usable map on a transient streaming miss.
+      if (m_vertices.empty() && c.stamp && c.map.covers(centre,sun,radii[i])
+          && frame-c.stamp<600) {
+        c.retry=frame+30;
+        m_next=(i+1)%3;
+        break;
+      }
+      c.map=next;
       bool ok=render(d,c,size);
       d->SetDepthStencilSurface(nullptr);
       d->SetRenderState(D3DRS_ZENABLE,FALSE);
@@ -193,16 +216,21 @@ namespace dxvk {
       }
       if (!c.stamp || (m_vertices.empty() && frame-c.stamp>=180)) Logger::info(str::format("VR: sun cascade ",i," size ",size,
         " radius ",radii[i]," nodes ",m_nodes," candidates ",m_candidates.size()," triangles ",m_vertices.size()/3));
+      ++m_rebuilds;
+      m_rebuildMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
       c.stamp=frame;
+      c.retry=0;
       m_next=(i+1)%3;
       break;
     }
-    for (unsigned i=0;i<3;i++) {
+    unsigned source=3;
+    for (int i=2;i>=0;--i) {
       auto& c=m_maps[i];
-      if (!c.stamp || c.map.radius!=radii[i] || VrSunMap::dot3(c.map.light,sun)<.9995f) return;
-      VrVector3 delta={centre.x-c.map.centre.x,centre.y-c.map.centre.y,centre.z-c.map.centre.z};
-      if (VrSunMap::dot3(delta,delta)>.0144f*radii[i]*radii[i]) return;
+      if (c.stamp && c.map.covers(centre,sun,radii[i])) source=i;
+      if (source==3) return;
+      m_source[i]=source;
     }
+    ++m_rendered;
     m_strength=std::clamp((sun.z-.025f)/.14f,0.f,1.f);
   }
 
@@ -211,7 +239,7 @@ namespace dxvk {
     if (FAILED(d->SetPixelShaderConstantF(10,params,1))) return false;
     if (!m_strength) return true;
     for (unsigned i=0;i<3;i++) {
-      auto& c=m_maps[i];
+      auto& c=m_maps[m_source[i]];
       float rows[4][4]={};
       for (int j=0;j<3;j++) {
         std::copy_n(c.map.row[j],3,rows[j]);

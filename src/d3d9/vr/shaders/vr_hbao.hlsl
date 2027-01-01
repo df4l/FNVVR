@@ -101,6 +101,13 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
     [branch] if (p.z <= 0 || distanceToHead >= shadowFade.y)
         return float4(1,stored,0,1);
 
+    float3 cell = eyeCell.xyz + world / projection.w;
+    float3 edge = min(cell, rcp(eyeCell.w) - cell);
+    float margin = min(edge.x,min(edge.y,edge.z));
+    // Geometry mode has no screen contribution outside the volume.
+    [branch] if (shadowFade.w==1 && margin<=6.0)
+        return float4(1,stored,0,1);
+
     float3 dx = tangentAt(uv,p,float2(pixel.x,0));
     float3 dy = tangentAt(uv,p,float2(0,pixel.y));
     float3 n = cross(dx,dy);
@@ -113,9 +120,7 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
 
     float occ = 0;
     [branch] if (shadowFade.w!=1) occ = contacts(uv,p,n,footprint);
-    float3 cell = eyeCell.xyz + world / projection.w;
-    float3 edge = min(cell, rcp(eyeCell.w) - cell);
-    float margin = min(edge.x,min(edge.y,edge.z));
+
     [branch] if (shadowFade.w!=2 && margin > 6.0) {
         float volumeValue = volumeAO(cell,toWorld(n));
         // Use the stronger estimate once. Only the volume fades at its edge.
@@ -133,6 +138,8 @@ float compatible(float z, float other) {
 
 float4 BilateralPS(float2 uv : TEXCOORD0) : COLOR0 {
     float2 center = tex2Dlod(field,float4(uv,0,0)).rg;
+    [branch] if (center.y<=0 || center.y>=eyeOffset.w)
+        return float4(1,center.y,0,1);
     float sum = center.x * 6.0, total = 6.0;
     [unroll] for (int k = -2; k <= 2; ++k) {
         if (k == 0) continue;
@@ -166,7 +173,7 @@ float4 farBias : register(c22);
 float sunPCF(sampler2D mapZ, float4 p, float4 x, float4 y, float4 z, float bias) {
     float2 uv = float2(dot(p,x),dot(p,y))*float2(0.5,-0.5)+0.5;
     float receiver = dot(p,z)-bias;
-    if (any(uv<=0) || any(uv>=1) || receiver<=0 || receiver>=1) return 0;
+    [branch] if (any(uv<=0) || any(uv>=1) || receiver<=0 || receiver>=1) return 0;
     float2 texel = uv/sunlight.y;
     float2 f = frac(texel);
     float2 baseUV = (floor(texel)+0.5)*sunlight.y;
@@ -205,7 +212,7 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     [branch] if (z <= 0 || z >= shadowFade.y + length(eyeOffset.xyz)) return 1.0;
     float sun = 1;
     [branch] if (sunlight.x>0) sun = sunVisibility(uv,z);
-    [branch] if (shadowFade.z==0) return float4(sun.xxx,1);
+    [branch] if (shadowFade.z==0 || z>=eyeOffset.w) return float4(sun.xxx,1);
     z = min(z,65000.0);
     float2 pos = uv / pixel.zw - 0.5;
     float2 base = floor(pos);

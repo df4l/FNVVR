@@ -55,3 +55,23 @@ TEST_CASE(sun_cascades_cover_blends_with_camera_drift) {
     }
   }
 }
+
+TEST_CASE(sun_missing_glare_is_bounded_and_night_is_immediate) {
+  VrSunDirection sun;
+  CHECK(sun.sample({0,0,1}).z==1);
+  for (int i=0;i<8;i++) CHECK(sun.sample({}).z==1);
+  CHECK(sun.sample({}).z==0);
+  CHECK(sun.sample({0,0,1}).z==1);
+  CHECK(sun.sample({0,0,-1}).z==-1);
+}
+
+TEST_CASE(sun_refresh_margin_keeps_usable_maps_and_rejects_teleports) {
+  VrSunMap m;
+  m.setup({},{0,0,1},160,1024);
+  CHECK(m.stale({16,0,0},{0,0,1},160));
+  CHECK(m.covers({16,0,0},{0,0,1},160));
+  CHECK(!m.covers({640,0,0},{0,0,1},160));
+  CHECK(!m.covers({},{0,0,1},320));
+  CHECK(!m.covers({},{1,0,0},160));
+  CHECK(!m.stale({},VrSunMap::unit({.003f,0,1}),160));
+}

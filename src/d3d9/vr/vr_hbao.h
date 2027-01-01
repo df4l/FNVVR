@@ -56,6 +56,10 @@ namespace dxvk {
     Com<IDirect3DSurface9> m_surface[2];
     Com<IDirect3DStateBlock9> m_state;
     VrAoScene m_scene;
+    VrAoRefresh m_refresh;
+    std::vector<uint8_t> m_previous;
+    unsigned m_updates=0, m_uploads=0;
+    double m_gridMs=0;
     VrSun m_sun;
     Com<IDirect3DVolumeTexture9> m_volume;
     bool m_ready = false;

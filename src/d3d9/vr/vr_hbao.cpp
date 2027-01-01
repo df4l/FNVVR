@@ -8,6 +8,7 @@
 #include "vr_game_memory.h"
 #include <algorithm>
 #include <cwchar>
+#include <chrono>
 #include "vr_game_space.h"
 #include "vr_module_path.h"
 #include "vr_occlusion_culling.h"
@@ -342,7 +343,20 @@ namespace dxvk {
       m_ready=true;
       return;
     }
-    m_scene.update(centre, m_size);
+    // Only the world-space volume is cached. Use fresh depth, eye poses
+    // and screen-space targets every frame, including on skipped updates.
+    auto root=vrMeshRead<uintptr_t>(VrGame::ShadowSceneNodes,0);
+    auto player=vrMeshRead<uintptr_t>(VrGame::Player,0);
+    auto cell=player ? vrMeshRead<uintptr_t>(player,VrGame::RefParentCellOffset) : 0;
+    bool refresh=!m_volume || m_refresh.due(m_frame,root,cell,centre,m_scene.stats.actors);
+    if (refresh) {
+      auto start=std::chrono::steady_clock::now();
+      m_previous.swap(m_scene.grid.density);
+      m_scene.update(centre, m_size);
+      m_refresh={m_frame,root,cell,centre};
+      ++m_updates;
+      m_gridMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+    }
     if (m_frame == 1 || m_frame == 90 || !(m_frame % 900)) {
       const auto& field = m_scene.grid.density;
       auto filled = std::count_if(field.begin(),field.end(),[](uint8_t v){ return v != 0; });
@@ -350,10 +364,17 @@ namespace dxvk {
         m_fade.start, " to ", m_fade.end, " units, occupied cells ", filled, "/", field.size(),
         ", groups ",m_scene.stats.groups,", opaque ",m_scene.stats.shapes,", unsupported ",m_scene.stats.unsupported,
         ", missing buffers ",m_scene.stats.missing,", decoded ",m_scene.stats.decoded,
-        ", completed eye passes in previous window ", m_draws));
+        ", completed eye passes in previous window ", m_draws,
+        ", volume updates ",m_updates,", uploads ",m_uploads,", CPU ms/update ",m_gridMs/std::max(1u,m_updates)));
+      m_gridMs=0;
+      m_updates=m_uploads=0;
       m_draws = 0;
     }
     const auto& grid = m_scene.grid;
+    if (!refresh || (m_volume && m_previous==grid.density)) {
+      m_ready=true;
+      return;
+    }
     UINT n = grid.side;
     D3DLOCKED_BOX box = {};
     if ((!m_volume && FAILED(m_device->CreateVolumeTexture(n,n,n,1,D3DUSAGE_DYNAMIC,
@@ -372,6 +393,11 @@ namespace dxvk {
             grid.density.data()+(z*n+y)*n,n);
     }
     m_ready = SUCCEEDED(m_volume->UnlockBox(0));
+    if (m_ready) ++m_uploads;
+    else {
+      m_volume=nullptr;
+      m_refresh={};
+    }
   }
 
 
@@ -432,6 +458,7 @@ namespace dxvk {
       m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xffffffffu);
       m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 7);
       if (m_sunSize) m_sun.update(m_device,m_frame,m_centre,m_fade.end,m_sunSize);
+      if (!m_useAo && !m_sun.active()) return true;
       if (FAILED(m_device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1))) return false;
       for (DWORD i = 0; i < 2; ++i) {
         m_device->SetSamplerState(i, D3DSAMP_MINFILTER, D3DTEXF_POINT);
@@ -447,6 +474,15 @@ namespace dxvk {
       bool volume=m_useAo && m_options.index[VrGraphics::Mode]!=2;
       const auto eye = volume ? grid.local(position) : VrVector3{};
       float step = 1.0f / float(m_size);
+      // Furthest possible receiver in the volume. A conservative sphere
+      // bounds view Z for every angle, including asymmetric eye frusta.
+      float maxZ=m_fade.end+std::abs(position.x-m_centre.x)
+        +std::abs(position.y-m_centre.y)+std::abs(position.z-m_centre.z)+2.f;
+      if (volume && m_options.index[VrGraphics::Mode]==1) {
+        float half=grid.side*.5f;
+        float x=half+std::abs(eye.x-half), y=half+std::abs(eye.y-half), z=half+std::abs(eye.z-half);
+        maxZ=std::min(maxZ,grid.pitch*std::sqrt(x*x+y*y+z*z)+2.f);
+      }
       const auto& v = view.view;
       const float constants[] = {
         projection.left, projection.top, projection.width, projection.height,
@@ -458,7 +494,7 @@ namespace dxvk {
         v[4],v[5],v[6],0,
         v[8],v[9],v[10],0,
         m_fade.start, m_fade.end, m_useAo ? m_options.strength() : 0.f, float(m_options.index[VrGraphics::Mode]),
-        position.x-m_centre.x, position.y-m_centre.y, position.z-m_centre.z, 0
+        position.x-m_centre.x, position.y-m_centre.y, position.z-m_centre.z, maxZ
       };
       if (FAILED(m_device->SetPixelShaderConstantF(0, constants, 10))) return false;
       if (m_useAo) {
