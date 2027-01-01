@@ -9,6 +9,7 @@ namespace dxvk {
   public:
     void update(VrVector3 eye, int resolution);
     VrAoGrid grid;
+    struct Stats { unsigned groups=0, shapes=0, unsupported=0, missing=0, decoded=0; } stats;
 
   private:
     struct Mesh {

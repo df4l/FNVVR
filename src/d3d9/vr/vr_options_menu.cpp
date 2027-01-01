@@ -73,14 +73,14 @@ namespace dxvk {
 
     // The entry in the Settings list: the same steps as the game's entries
     // for its own pages, with the page's mask
-    void __cdecl choosePage() {
+    void populatePage(uint32_t mask) {
       uint8_t* menu = startMenu();
 
       if (!menu)
         return;
 
       reinterpret_cast<SetEnabledFn>(VrGame::SetListEnabled)(menu + VrGame::StartMenuSettingsList, false);
-      reinterpret_cast<PopulateFn>(VrGame::PopulateOptions)(menu, PageMask);
+      reinterpret_cast<PopulateFn>(VrGame::PopulateOptions)(menu, mask);
 
       // Showing a page ends by placing it with a value per page, which the
       // game only knows for its own pages
@@ -96,6 +96,8 @@ namespace dxvk {
         reinterpret_cast<SetFloatFn>(VrGame::TileSetFloat)(tile, trait, center, true);
     }
 
+
+    void __cdecl choosePage() { populatePage(PageMask); }
 
     // The callbacks of the options are called by the game twice: when the
     // options are initialised from their settings, which is when they
@@ -396,7 +398,8 @@ namespace dxvk {
     void __cdecl showSubpage() {
       auto menu=startMenu();
       if (!menu) return;
-      reinterpret_cast<PopulateFn>(VrGame::PopulateOptions)(menu,Mask);
+      // PopulateOptions resets the column centre even for nested pages.
+      populatePage(Mask);
       reinterpret_cast<SetEnabledFn>(VrGame::SetListEnabled)(menu+VrGame::StartMenuOptionsList,true);
     }
 

@@ -54,6 +54,7 @@ namespace dxvk {
     static bool companionWheelShown();
 
     static bool dialogueOnTop();
+    static uint32_t menuToken();
     static const VrPointerState& current();
 
     /**

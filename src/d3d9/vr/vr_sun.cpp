@@ -9,11 +9,12 @@ namespace dxvk {
   void VrSun::visit(uintptr_t obj, const VrSunMap& map, unsigned level) {
     if (!obj || obj==m_hands || obj==m_sky || obj==m_weather || level>48 || m_nodes>=40000) return;
     ++m_nodes;
-    if (vrMeshRead<uint32_t>(obj,VrGame::ObjectFlags)&VrGame::ObjectAppCulled) return;
+    if (level && (vrMeshRead<uint32_t>(obj,VrGame::ObjectFlags)&VrGame::ObjectAppCulled)) return;
     auto bound=vrMeshRead<uintptr_t>(obj,VrGame::ObjectWorldBound);
     float radius=bound ? vrMeshRead<float>(bound,12) : 0;
-    if (level>1 && radius>0 && !map.overlaps(vrMeshRead<VrVector3>(bound,0),radius)) return;
-    if (auto node=vrGameAsNode(obj)) {
+    if (level && radius>0 && !map.overlaps(vrMeshRead<VrVector3>(bound,0),radius)) return;
+    if (vrMeshKind(obj,VrGame::NiNodeRtti)) {
+      auto node=obj;
       auto name=vrMeshRead<const char*>(node,VrGame::ObjectName);
       if (name && !std::strncmp(name,"Bip01",5)) return;
       auto children=vrMeshRead<const uintptr_t*>(node,VrGame::NodeChildren);
@@ -23,9 +24,8 @@ namespace dxvk {
       return;
     }
     if (!(radius>=std::max(3.f,map.texel))) return;
-    using GeometryFn=uintptr_t (__fastcall*)(uintptr_t,void*);
-    auto fn=vrMeshRead<GeometryFn>(vrMeshRead<uintptr_t>(obj,0),VrGame::ObjectGetAsGeometrySlot);
-    auto geom=fn(obj,nullptr);
+    if (!vrMeshKind(obj,VrGame::NiGeometryRtti)) return;
+    auto geom=obj;
     if (!geom || vrMeshRead<uintptr_t>(geom,VrGame::GeometrySkinInstance)) return;
     auto alpha=vrMeshRead<uintptr_t>(geom,VrGame::GeometryAlphaProperty);
     if (alpha && (vrMeshRead<uint16_t>(alpha,VrGame::AlphaPropertyFlags)&0x201)) return;
@@ -36,7 +36,11 @@ namespace dxvk {
     m_vertices.clear();
     m_candidates.clear();
     m_nodes=0;
-    visit(m_root,map,0);
+    vrVisitCells(false,[&](uintptr_t node){visit(node,map,0);});
+    if (m_candidates.empty()) {
+      m_nodes=0;
+      visit(m_root,map,0);
+    }
     // Keep architecture ahead of small clutter when a cell exceeds the budget.
     std::stable_sort(m_candidates.begin(),m_candidates.end(),
       [](Candidate a,Candidate b) { return a.radius>b.radius; });
@@ -51,13 +55,13 @@ namespace dxvk {
     for (auto item : m_candidates) {
       auto data=vrMeshRead<uintptr_t>(item.object,VrGame::GeometryModelData);
       if (!data) continue;
-      auto type=vrMeshRead<uintptr_t>(data,0);
+      auto type=vrMeshType(data);
       if (type!=VrGame::TriShapeDataVtable && type!=VrGame::TriStripsDataVtable) continue;
       auto count=vrMeshRead<uint16_t>(data,VrGame::GeometryDataVertexCount);
       auto points=vrMeshRead<uintptr_t>(data,VrGame::GeometryDataVertices);
       auto triangles=vrMeshRead<uint16_t>(data,VrGame::GeometryTriangleCount);
-      auto indices=vrMeshRead<uintptr_t>(data,type==VrGame::TriShapeDataVtable?VrGame::ShapeIndexData:VrGame::StripIndexData);
-      if (!points || !indices || !triangles || count<3 || triangles>budget) continue;
+      auto indices=vrMeshIndices(data,type,triangles);
+      if (!triangles || count<3 || triangles>budget) continue;
       auto t=vrMeshRead<std::array<float,13>>(item.object,VrGame::ObjectWorldRotation);
       auto it=m_cache.find(item.object);
       if (it!=m_cache.end()) {
@@ -187,8 +191,8 @@ namespace dxvk {
         m_failed=true;
         return;
       }
-      if (!c.stamp) Logger::info(str::format("VR: sun cascade ",i," size ",size,
-        " radius ",radii[i]," triangles ",m_vertices.size()/3));
+      if (!c.stamp || (m_vertices.empty() && frame-c.stamp>=180)) Logger::info(str::format("VR: sun cascade ",i," size ",size,
+        " radius ",radii[i]," nodes ",m_nodes," candidates ",m_candidates.size()," triangles ",m_vertices.size()/3));
       c.stamp=frame;
       m_next=(i+1)%3;
       break;

@@ -49,7 +49,12 @@ namespace dxvk {
     auto player = read<uintptr_t>(VrGame::Player,0);
     m_hands = player ? read<uintptr_t>(player,VrGame::PlayerFirstPersonRoot) : 0;
     m_nodes = m_triangles = 0;
-    visit(root,0);
+    stats={};
+    stats.groups=vrVisitCells(true,[&](uintptr_t node){visit(node,0);});
+    if (!stats.shapes) {
+      m_nodes=0;
+      visit(root,0);
+    }
     for (auto it=m_cache.begin(); it!=m_cache.end();) {
       if (!it->second.seen) it=m_cache.erase(it);
       else {
@@ -62,13 +67,14 @@ namespace dxvk {
   void VrAoScene::visit(uintptr_t obj, unsigned depth) {
     if (!obj || obj==m_hands || depth>48 || m_nodes>=20000) return;
     ++m_nodes;
-    if (read<uint32_t>(obj,VrGame::ObjectFlags)&VrGame::ObjectAppCulled) return;
+    if (depth && (read<uint32_t>(obj,VrGame::ObjectFlags)&VrGame::ObjectAppCulled)) return;
     auto bound=read<uintptr_t>(obj,VrGame::ObjectWorldBound);
-    if (depth>1 && bound) {
+    if (depth && bound) {
       float radius=read<float>(bound,12);
       if (radius>0 && !grid.overlaps(read<VrVector3>(bound,0),radius)) return;
     }
-    if (auto node=vrGameAsNode(obj)) {
+    if (vrMeshKind(obj,VrGame::NiNodeRtti)) {
+      auto node=obj;
       float radius=boneRadius(read<const char*>(node,VrGame::ObjectName));
       if (radius>0) {
         auto joint=read<VrVector3>(node,VrGame::ObjectWorldTranslation);
@@ -87,9 +93,8 @@ namespace dxvk {
         visit(children[i],depth+1);
       return;
     }
-    using GeometryFn=uintptr_t (__fastcall*)(uintptr_t,void*);
-    auto fn=read<GeometryFn>(read<uintptr_t>(obj,0),VrGame::ObjectGetAsGeometrySlot);
-    auto geom=fn(obj,nullptr);
+    if (!vrMeshKind(obj,VrGame::NiGeometryRtti)) return;
+    auto geom=obj;
     if (!geom || read<uintptr_t>(geom,VrGame::GeometrySkinInstance)) return;
     // Alpha-blended panes and cutouts cannot be treated as solid faces.
     auto alpha=read<uintptr_t>(geom,VrGame::GeometryAlphaProperty);
@@ -99,19 +104,21 @@ namespace dxvk {
   }
 
   void VrAoScene::collect(uintptr_t obj, uintptr_t data) {
-    auto type=read<uintptr_t>(data,0);
-    if (type!=VrGame::TriShapeDataVtable && type!=VrGame::TriStripsDataVtable) return;
+    ++stats.shapes;
+    auto type=vrMeshType(data);
+    if (!type) { ++stats.unsupported; return; }
     auto count=read<uint16_t>(data,VrGame::GeometryDataVertexCount);
     auto points=read<uintptr_t>(data,VrGame::GeometryDataVertices);
     auto triangles=read<uint16_t>(data,VrGame::GeometryTriangleCount);
-    auto indices=read<uintptr_t>(data,type==VrGame::TriShapeDataVtable?VrGame::ShapeIndexData:VrGame::StripIndexData);
-    if (!points || !indices || !triangles || count<3) return;
+    auto indices=vrMeshIndices(data,type,triangles);
+    if (!triangles || count<3) { ++stats.missing; return; }
     auto t=read<std::array<float,13>>(obj,VrGame::ObjectWorldRotation);
     auto& entry=m_cache[obj];
     if (entry.seen) return;
     bool same = entry.data==data && entry.points==points && entry.indices==indices
              && entry.count==triangles && entry.transform==t;
     if (same && (!entry.refresh || m_triangles>=TriangleBudget)) {
+      ++stats.decoded;
       grid.stamp(entry.cells);
       entry.seen=true;
       return;
@@ -128,7 +135,8 @@ namespace dxvk {
       [&](unsigned a,unsigned b,unsigned c) {
         if (cells.size()<131072)
           grid.triangle(m_positions[a],m_positions[b],m_positions[c],cells);
-      })) return;
+      })) { ++stats.missing; return; }
+    ++stats.decoded;
     std::sort(cells.begin(),cells.end());
     cells.erase(std::unique(cells.begin(),cells.end()),cells.end());
     entry.refresh=false;

@@ -175,6 +175,19 @@ namespace dxvk {
   }
 
 
+  uint32_t VrMenuCursor::menuToken() {
+    if (!g_installed) return 0;
+    auto manager=*reinterpret_cast<void* const*>(VrGame::InterfaceManager);
+    if (!manager) return 0;
+    uint32_t token=0;
+    for (unsigned i=0;i<10;++i) {
+      auto id=field<uint32_t>(manager,VrGame::InterfaceMenuStack+i*sizeof(uint32_t));
+      if (!id) break;
+      token=token*31u+id;
+    }
+    return token;
+  }
+
   bool VrMenuCursor::dialogueOnTop() {
     using TopFn = bool (__cdecl*)(uint32_t);
     static const bool found = VrGameMemory::matches(VrGame::IsTopMenu,

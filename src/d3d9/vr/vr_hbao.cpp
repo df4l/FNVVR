@@ -1,5 +1,8 @@
 #include "../d3d9_device.h"
 #include "vr_hbao.h"
+#include "../d3d9_buffer.h"
+#include "vr_mesh_reader.h"
+#include "vr_mesh_positions.h"
 #include "vr_game_depth.h"
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
@@ -85,6 +88,56 @@ namespace dxvk {
       return ok && code.front() == D3DPS_VERSION(3,0) && code.back() == 0xffff
           && SUCCEEDED(device->CreatePixelShader(code.data(), out));
     }
+  }
+
+  // Only inspect buffers created by this DXVK instance. Do not lock a D3D
+  // resource for readback, or wait on a GPU fence in the stereo pass.
+  template<class Buffer,class Copy>
+  static bool copyStatic(uintptr_t object, unsigned offset,unsigned bytes,Copy copy) {
+    if (!object || !VrGameMemory::readable(object,sizeof(Buffer)) ||
+        !Buffer::matchesImplementation(object)) return false;
+    auto buffer=reinterpret_cast<Buffer*>(object);
+    auto lock=buffer->GetParent()->LockDevice();
+    auto src=buffer->GetCommonBuffer();
+    auto desc=src->Desc();
+    if ((desc->Usage&D3DUSAGE_DYNAMIC) || src->GetLockCount() || src->NeedsReadback() ||
+        offset>desc->Size || bytes>desc->Size-offset) return false;
+    if (desc->Type==D3DRTYPE_INDEXBUFFER && desc->Format!=D3D9Format::INDEX16) return false;
+    auto slice=src->GetMappedSlice();
+    if (!slice || !slice->mapPtr()) return false;
+    return copy(reinterpret_cast<const uint8_t*>(slice->mapPtr())+offset);
+  }
+
+  bool vrPackedVertices(uintptr_t data,unsigned count,std::vector<VrVector3>& positions) {
+    auto info=vrMeshRead<uintptr_t>(data,VrGame::GeometryBuffer);
+    if (!info || !VrGameMemory::readable(info,0x54) ||
+        vrMeshRead<unsigned>(info,0x18)!=count || !vrMeshRead<unsigned>(info,0x20)) return false;
+    auto strides=vrMeshRead<uintptr_t>(info,0x24);
+    auto chips=vrMeshRead<uintptr_t>(info,0x28);
+    if (!VrGameMemory::readable(strides,4) || !VrGameMemory::readable(chips,sizeof(uintptr_t))) return false;
+    unsigned stride=vrMeshRead<unsigned>(strides,0);
+    auto chip=vrMeshRead<uintptr_t>(chips,0);
+    if (stride<12 || stride>256 || !chip || !VrGameMemory::readable(chip,0x20)) return false;
+    unsigned bytes=count*stride;
+    if (bytes>vrMeshRead<unsigned>(chip,0x14)) return false;
+    auto bound=vrMeshRead<VrVector3>(data,0x10);
+    float radius=vrMeshRead<float>(data,0x1C);
+    if (!(radius>0 && radius<1.e6f)) return false;
+    return copyStatic<D3D9VertexBuffer>(vrMeshRead<uintptr_t>(chip,8),vrMeshRead<unsigned>(chip,12),bytes,
+      [&](const uint8_t* src) {
+        return vrUnpackPositions(src,count,stride,bound,radius,positions);
+      });
+  }
+
+  bool vrPackedIndices(uintptr_t data,unsigned count,std::vector<uint16_t>& out) {
+    auto info=vrMeshRead<uintptr_t>(data,VrGame::GeometryBuffer);
+    if (!info || !VrGameMemory::readable(info,0x54) ||
+        vrMeshRead<unsigned>(info,0x2C)!=count || vrMeshRead<unsigned>(info,0x30)<2*count) return false;
+    return copyStatic<D3D9IndexBuffer>(vrMeshRead<uintptr_t>(info,0x34),0,count*2,[&](const uint8_t* src) {
+      out.resize(count);
+      std::memcpy(out.data(),src,count*2);
+      return true;
+    });
   }
 
   bool VrSceneScale::prepare(IDirect3DDevice9* d,D3DSURFACE_DESC c,D3DFORMAT z) {
@@ -295,6 +348,8 @@ namespace dxvk {
       auto filled = std::count_if(field.begin(),field.end(),[](uint8_t v){ return v != 0; });
       Logger::info(str::format("VR: world AO x", m_options.strength(), " shadow fade ",
         m_fade.start, " to ", m_fade.end, " units, occupied cells ", filled, "/", field.size(),
+        ", groups ",m_scene.stats.groups,", opaque ",m_scene.stats.shapes,", unsupported ",m_scene.stats.unsupported,
+        ", missing buffers ",m_scene.stats.missing,", decoded ",m_scene.stats.decoded,
         ", completed eye passes in previous window ", m_draws));
       m_draws = 0;
     }

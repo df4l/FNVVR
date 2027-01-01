@@ -2026,6 +2026,7 @@ namespace dxvk {
     constexpr uintptr_t UpdateCursorCallSite = 0x0070CD31;
     constexpr uintptr_t UpdateCursor         = 0x007118D0;
     constexpr uintptr_t InterfaceCursorTile  = 0x28;
+    constexpr uintptr_t InterfaceMenuStack = 0x114;
 
     /**
      * InterfaceManager+0xCC, the tile under the cursor (pOverTileTarget):
@@ -4240,6 +4241,12 @@ namespace dxvk {
     constexpr uintptr_t MenuBackgroundUnlockCall     = 0x0087232C;
     constexpr uintptr_t ResetMultiBoundsCallSite     = 0x0086EBCC;
     constexpr uintptr_t TesSingleton                 = 0x011DEA10;
+    // TES, GridCellArray and TESObjectCELL::CellRenderData, game 1.4.0.525.
+    constexpr uintptr_t TesCellGrid=0x08, TesObjectRoot=0x0C, TesInteriorCell=0x34;
+    constexpr uintptr_t CellGridSide=0x0C, CellGridEntries=0x10;
+    constexpr uintptr_t RefParentCellOffset=0x40, CellRenderDataOffset=0xC4;
+    constexpr uintptr_t GeometryBuffer=0x34, BufferTrianglePoints=0x2C, BufferTriangles=0x50;
+    constexpr uintptr_t ShapeDynamicData=0x0109E32C, StripsDynamicData=0x0109FC54;
     constexpr uintptr_t TextureManager               = 0x011F91A8;
     constexpr uintptr_t ImageSpaceEndOfFrameEnabled  = 0x011AD884;
     constexpr uintptr_t MainRenderingMenuBackground  = 0x9C;

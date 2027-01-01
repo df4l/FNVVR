@@ -1,5 +1,6 @@
 #include "test.h"
 #include "../vr_ao_grid.h"
+#include "../vr_mesh_positions.h"
 #include <algorithm>
 #include <cmath>
 
@@ -178,4 +179,26 @@ TEST_CASE(world_ao_depth_contact_rejects_detached_layers) {
     CHECK_NEAR(ray(z,0,0,.3f),0.f,1e-5f);
     CHECK_NEAR(ray(z,0,1.5f,2.f),0.f,1e-5f);
   }
+}
+
+
+TEST_CASE(world_ao_packed_vertices_populate_the_grid) {
+  struct Packed { VrVector3 p; uint32_t colour; float uv[2]; };
+  Packed mesh[]={{{-24,-24,0},0,{}},{{24,-24,0},0,{}},{{0,24,0},0,{}}};
+  std::vector<VrVector3> points;
+  auto unpack=[&] { return vrUnpackPositions(reinterpret_cast<const uint8_t*>(mesh),3,sizeof(Packed),{},36,points); };
+  CHECK(unpack());
+  VrAoGrid grid;
+  grid.begin({},1024);
+  VrAoGrid::Cells occupied;
+  grid.triangle(points[0],points[1],points[2],occupied);
+  CHECK(!occupied.empty());
+  grid.stamp(occupied);
+  CHECK(sample(grid,{0,0,0})>0);
+  mesh[1].p.x=2000;
+  CHECK(!unpack());
+  mesh[1].p.x=NAN;
+  CHECK(!unpack());
+  for (auto& vertex:mesh) vertex.p={};
+  CHECK(!unpack());
 }

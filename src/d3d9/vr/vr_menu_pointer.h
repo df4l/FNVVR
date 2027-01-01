@@ -64,6 +64,8 @@ namespace dxvk {
     /// Whether a gamepad menu button or the navigation stick was used
     bool                                        padUsed = false;
     bool                                        dialogue = false;
+    bool                                        panelClicks = false;
+    uint32_t                                    menuToken = 0;
     /// Whether the interface has a tile that takes clicks under its cursor
     bool                                        overTarget = true;
     /// Whether the triggers stay the gamepad's on the surface
@@ -107,7 +109,7 @@ namespace dxvk {
     /// not reach the game as gamepad triggers
     bool      triggersTaken = false;
     VrPointerSurfaceState surface;
-    std::array<VrPanelHit, VrHandCount> dialogueHits = { };
+    std::array<VrPanelHit, VrHandCount> panelHits = { };
   };
 
   /**
@@ -151,6 +153,8 @@ namespace dxvk {
     enum class Click { Idle, Aim, Down };
     Click     m_click = Click::Idle;
     VrVector2 m_pressPoint;
+    uint32_t m_clickMenu = 0;
+    bool m_clickDialogue = false;
     VrHand    m_hand          = VrHand::Right;
     bool      m_cursorActive  = false;
     bool      m_hasAnchor     = false;

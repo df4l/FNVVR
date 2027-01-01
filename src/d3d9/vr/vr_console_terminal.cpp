@@ -93,6 +93,10 @@ namespace dxvk {
     if (m_pressTime <= 0.0f)
       m_view.pressedKey = -1;
 
+    m_view.otherKey=-1;
+    for (unsigned i=0;i<VrHandCount;++i)
+      if (pointer.panelHits[i].hit && !pointer.beams[i].active)
+        m_view.otherKey=VrTerminalKeyboard::findKey(pointer.panelHits[i].uv);
     m_view.hoveredKey = hovered;
 
     updateScreen(stereo, dt);

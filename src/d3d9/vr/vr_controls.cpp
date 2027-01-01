@@ -296,6 +296,10 @@ namespace dxvk {
           bool                  dialogue) {
     VrPointerInput pointerInput;
     pointerInput.dialogue = dialogue;
+    // The old mouse hover describes the previous hand. Only 3D minigames
+    // with an explicit target test can reserve a trigger over empty space.
+    pointerInput.panelClicks = panel && (!m_minigamePad.active || overTarget || panel==m_terminalPanel);
+    if (panel) pointerInput.menuToken = panel==m_terminalPanel ? ~0u : VrMenuCursor::menuToken();
     pointerInput.controllers = input.controllers;
     pointerInput.dt          = dt;
     pointerInput.panel       = panel;

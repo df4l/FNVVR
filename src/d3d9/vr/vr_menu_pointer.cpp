@@ -59,13 +59,12 @@ namespace dxvk {
     }
 
     // One game mouse. Do not let a second press steal a pending release.
-    bool dialogue = input.dialogue && input.panel;
-    if (dialogue) {
-      state.dialogueHits = hits;
-      m_padTriggers = {};
-    }
+    bool capture = input.panel && (input.dialogue || input.panelClicks);
+    state.panelHits = hits;
+    if (capture) m_padTriggers = {};
     bool pending = m_click != Click::Idle;
-    bool cancelled = pending && (!dialogue || input.padUsed || !hits[uint32_t(m_hand)].hit);
+    bool cancelled = pending && (!capture || input.padUsed || !hits[uint32_t(m_hand)].hit ||
+        m_clickMenu!=input.menuToken || m_clickDialogue!=input.dialogue);
     if (!pending) {
       for (uint32_t i = 0; i < VrHandCount; i++) {
         if (pressed[i] && (hits[i].hit || surfaceHits[i].hit))
@@ -75,7 +74,10 @@ namespace dxvk {
 
     uint32_t other = 1u - uint32_t(m_hand);
 
-    if (!hits[uint32_t(m_hand)].hit && hits[other].hit)
+    // A press on a world-space table takes precedence over an idle
+    // laser pointing at the UI panel with the opposite hand.
+    if (!hits[uint32_t(m_hand)].hit && hits[other].hit &&
+        !(surfaceHits[uint32_t(m_hand)].hit && input.triggers[uint32_t(m_hand)]))
       m_hand = VrHand(other);
     else if (!hits[uint32_t(m_hand)].hit && !surfaceHits[uint32_t(m_hand)].hit && surfaceHits[other].hit)
       m_hand = VrHand(other);
@@ -89,7 +91,7 @@ namespace dxvk {
     for (uint32_t i = 0; i < VrHandCount; i++) {
       if (!input.triggers[i])
         m_padTriggers[i] = false;
-      else if (pressed[i] && hits[i].hit && !input.dialogue && !input.overTarget)
+      else if (pressed[i] && hits[i].hit && !capture && !input.overTarget)
         m_padTriggers[i] = true;
 
       padTrigger |= m_padTriggers[i];
@@ -124,8 +126,11 @@ namespace dxvk {
       state.surface.hand    = m_hand;
     }
 
-    if (cancelled)
+    if (cancelled) {
+      state.panelHits = {};
+      state.surface = {};
       m_click = Click::Idle;
+    }
 
     state.cursorActive  = m_cursorActive;
     state.triggersTaken = cancelled || m_cursorActive || (state.surface.hit && !input.surfaceKeepsTriggers);
@@ -134,17 +139,23 @@ namespace dxvk {
       state.cursor = hit.uv;
       const uint32_t owner = uint32_t(m_hand);
       state.button = input.triggers[owner];
-      if (dialogue) {
+      if (capture) {
         // The interface picks the tile at the last mouse position and
         // selects on release. Aim for one poll, then send down and up at
         // the captured point, even when the trigger was tapped briefly.
         if (!pending && pressed[owner]) {
+          m_clickMenu=input.menuToken;
+          m_clickDialogue=input.dialogue;
           m_pressPoint = hit.uv;
           m_click = Click::Aim;
         }
         state.button = pending && (m_click == Click::Aim || input.triggers[owner]);
         if (pending) {
+          // Hold a reply still, but allow dragging sliders in other menus.
+          if (!input.dialogue && m_click==Click::Down && input.triggers[owner])
+            m_pressPoint=hit.uv;
           state.cursor = m_pressPoint;
+          state.panelHits[owner].uv=m_pressPoint;
           m_click = state.button ? Click::Down : Click::Idle;
         }
       }

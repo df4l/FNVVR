@@ -103,7 +103,7 @@ namespace dxvk {
         list.setBlend(VrPaintBlend::Multiply);
         list.fillRect(x(rect.left), y(rect.top), x(rect.right), y(rect.bottom),
           { PressedGain, PressedGain, PressedGain, 1.0f });
-      } else if (int32_t(i) == view.hoveredKey) {
+      } else if (int32_t(i) == view.hoveredKey || int32_t(i) == view.otherKey) {
         list.setBlend(VrPaintBlend::Brighten);
         list.fillRect(x(rect.left), y(rect.top), x(rect.right), y(rect.bottom),
           { HoverGain - 1.0f, HoverGain - 1.0f, HoverGain - 1.0f, 1.0f });

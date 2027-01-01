@@ -11,7 +11,7 @@ namespace dxvk {
     const D3D9_BUFFER_DESC*  pDesc,
     const bool               Extended)
   : D3D9VertexBufferBase(pDevice, pDesc, Extended) {
-
+    rememberImplementation();
   }
 
 
@@ -72,7 +72,7 @@ namespace dxvk {
     const D3D9_BUFFER_DESC*  pDesc,
     const bool               Extended)
   : D3D9IndexBufferBase(pDevice, pDesc, Extended) {
-
+    rememberImplementation();
   }
 
 

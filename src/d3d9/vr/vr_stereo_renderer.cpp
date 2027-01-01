@@ -63,10 +63,30 @@ namespace dxvk {
 
     VrStereoRenderer* g_stereoRenderer = nullptr;
 
+    // Hide only the visual node during interface submission. The engine
+    // still uses the original tile to pick controls and dispatch clicks.
+    struct CursorDrawGuard {
+      uint32_t* changed=nullptr;
+      CursorDrawGuard() {
+        const auto& hits=VrMenuCursor::current().panelHits;
+        if (!hits[0].hit && !hits[1].hit) return;
+        auto manager=*reinterpret_cast<uintptr_t*>(VrGame::InterfaceManager);
+        auto tile=manager ? *reinterpret_cast<uintptr_t*>(manager+VrGame::InterfaceCursorTile) : 0;
+        auto node=tile ? *reinterpret_cast<uintptr_t*>(tile+VrGame::TileNode) : 0;
+        if (!node) return;
+        auto flags=reinterpret_cast<uint32_t*>(node+VrGame::ObjectFlags);
+        if (!(*flags&VrGame::ObjectFlagAppCulled)) {
+          changed=flags;
+          *flags|=VrGame::ObjectFlagAppCulled;
+        }
+      }
+      ~CursorDrawGuard() { if (changed) *changed&=~VrGame::ObjectFlagAppCulled; }
+    };
+
     // Mark both hits on the shared menu texture, in panel coordinates.
     // No additional OpenXR layers or eye-specific cursor offsets.
-    void drawDialoguePointers(IDirect3DDevice9* device, IDirect3DSurface9* target) {
-      const auto& hits = VrMenuCursor::current().dialogueHits;
+    void drawMenuPointers(IDirect3DDevice9* device, IDirect3DSurface9* target) {
+      const auto& hits = VrMenuCursor::current().panelHits;
       if (!hits[0].hit && !hits[1].hit) return;
       D3DSURFACE_DESC desc = {};
       if (FAILED(target->GetDesc(&desc))) return;
@@ -610,6 +630,7 @@ namespace dxvk {
           void*                 unused,
           void*                 arg0,
           uint32_t              arg1) {
+    CursorDrawGuard hideCursor;
     // The 3D image is complete here and the interface is not drawn yet
     if (g_stereoRenderer) {
       g_stereoRenderer->captureEye();
@@ -637,6 +658,7 @@ namespace dxvk {
     if (g_stereoRenderer)
       g_stereoRenderer->isolateHud();
 
+    CursorDrawGuard hideCursor;
     g_originalInterfaceCull(camera, sceneGraph, data);
   }
 
@@ -649,6 +671,7 @@ namespace dxvk {
     if (g_stereoRenderer)
       g_stereoRenderer->isolateHud();
 
+    CursorDrawGuard hideCursor;
     g_originalAccumTask(manager, nullptr, a0, a1, a2, a3, a4, a5, a6, a7, a8);
   }
 
@@ -2972,7 +2995,7 @@ namespace dxvk {
     if (kept && drawSurface != layerSurface)
       kept = SUCCEEDED(m_device->StretchRect(drawSurface.ptr(), nullptr, layerSurface.ptr(), nullptr, D3DTEXF_LINEAR));
     if (kept && layer == InterfaceLayer::Menu)
-      drawDialoguePointers(m_device, layerSurface.ptr());
+      drawMenuPointers(m_device, layerSurface.ptr());
 
     // Menus are shown even if the HUD could not be hidden: the game hides
     // most of it while a menu is open
@@ -3863,8 +3886,10 @@ namespace dxvk {
       source = staging;
     }
 
-    return SUCCEEDED(m_device->StretchRect(
-      source.ptr(), nullptr, panel.ptr(), nullptr, D3DTEXF_LINEAR));
+    if (FAILED(m_device->StretchRect(source.ptr(), nullptr, panel.ptr(), nullptr, D3DTEXF_LINEAR)))
+      return false;
+    drawMenuPointers(m_device,panel.ptr());
+    return true;
   }
 
 }

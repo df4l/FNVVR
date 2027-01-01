@@ -316,6 +316,7 @@ namespace dxvk {
     int32_t             m_caravanDeckSlot = -1;
     VrCaravanDeckPicker m_caravanDeck;
     bool              m_caravanFanHeld = false;
+    VrHand            m_fanPointer = VrHand::Right;
     int32_t           m_caravanCursorSlot = -1;
     VrCaravanTransform m_caravanFan;
     // The opponent's hand of cards: whether the challenger's left hand is
