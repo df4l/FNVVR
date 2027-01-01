@@ -347,6 +347,12 @@ namespace dxvk {
     mutable dxvk::mutex               m_failureMutex;
     mutable VrXrFailureLog            m_failures;
 
+    VrFramePacing                     m_pacing;
+    double                            m_previousEnd = 0;
+    double                            m_previousWake = 0;
+    int64_t                           m_previousTarget = 0;
+    int64_t                           m_waitTarget = 0;
+    int64_t                           m_waitPeriod = 0;
     FrameClock                        m_frameClock;
     VrFrameStats                      m_stats          = VrFrameStats(1, 0.0);
     bool                              m_statsRunning   = false;
