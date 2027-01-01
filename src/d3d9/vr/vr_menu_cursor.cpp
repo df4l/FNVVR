@@ -3,6 +3,7 @@
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
 #include "vr_menu_cursor.h"
+#include "vr_controller_pad.h"
 
 namespace dxvk {
 
@@ -172,6 +173,100 @@ namespace dxvk {
 
   bool VrMenuCursor::companionWheelShown() {
     return g_installed && isMenuActive(VrGame::CompanionWheelMenuId);
+  }
+
+
+  uint32_t VrMenuCursor::menuToken() {
+    if (!g_installed) return 0;
+    auto manager=*reinterpret_cast<void* const*>(VrGame::InterfaceManager);
+    if (!manager) return 0;
+    uint32_t token=0;
+    for (unsigned i=0;i<10;++i) {
+      auto id=field<uint32_t>(manager,VrGame::InterfaceMenuStack+i*sizeof(uint32_t));
+      if (!id) break;
+      token=token*31u+id;
+    }
+    return token;
+  }
+
+  void* VrMenuCursor::containerOnTop() {
+    using TopFn = bool (__cdecl*)(uint32_t);
+    static const bool known = VrGameMemory::matches(VrGame::IsTopMenu,
+      VrGame::IsTopMenuPrologue, sizeof(VrGame::IsTopMenuPrologue))
+      && VrGameMemory::readable(VrGame::ContainerInstance, sizeof(void*));
+    if (!known || !reinterpret_cast<TopFn>(VrGame::IsTopMenu)(VrGame::ContainerMenuId))
+      return nullptr;
+    auto menu = *reinterpret_cast<void* const*>(VrGame::ContainerInstance);
+    if (!menu || !VrGameMemory::readable(uintptr_t(menu), VrGame::ContainerActiveList + sizeof(void*)))
+      return nullptr;
+    // Validate the native handler by its top-menu check. Some UI mods
+    // wrap the menu vtable while retaining the original game handler.
+    static const bool handler = [] {
+      if (!VrGameMemory::readable(VrGame::ContainerGamepad, 64)) return false;
+      for (uintptr_t offset=0; offset+5<=64; ++offset) {
+        uintptr_t target = 0;
+        if (VrGameMemory::callTarget(VrGame::ContainerGamepad+offset, &target)
+            && target == VrGame::IsTopMenu) return true;
+      }
+      return false;
+    }();
+    return handler ? menu : nullptr;
+  }
+
+  bool VrMenuCursor::focusContainer(void* menu, int focus, int tab) {
+    using Action = bool (__thiscall*)(void*, int, float);
+    auto dispatch = reinterpret_cast<Action>(VrGame::ContainerGamepad);
+    auto list = uintptr_t(menu) + (focus == 13 ? VrGame::ContainerPlayerList : VrGame::ContainerOtherList);
+    return vrFocusContainer(field<uintptr_t>(menu, VrGame::ContainerActiveList), list, focus, tab,
+      [&](int command) { dispatch(menu, command, 1.0f); });
+  }
+
+  void* VrMenuCursor::barterOnTop() {
+    using TopFn = bool (__cdecl*)(uint32_t);
+    static const bool known = VrGameMemory::matches(VrGame::IsTopMenu,
+      VrGame::IsTopMenuPrologue, sizeof(VrGame::IsTopMenuPrologue))
+      && VrGameMemory::readable(VrGame::BarterInstance, sizeof(void*));
+    if (!known || !reinterpret_cast<TopFn>(VrGame::IsTopMenu)(VrGame::BarterMenuId))
+      return nullptr;
+    auto menu = *reinterpret_cast<void* const*>(VrGame::BarterInstance);
+    if (!menu || !VrGameMemory::readable(uintptr_t(menu), VrGame::BarterActiveList + sizeof(void*)))
+      return nullptr;
+    // Validate the native handler by its top-menu check. Some UI mods
+    // wrap the menu vtable while retaining the original game handler.
+    static const bool handler = [] {
+      if (!VrGameMemory::readable(VrGame::BarterGamepad, 64)) return false;
+      for (uintptr_t offset=0; offset+5<=64; ++offset) {
+        uintptr_t target = 0;
+        if (VrGameMemory::callTarget(VrGame::BarterGamepad+offset, &target)
+            && target == VrGame::IsTopMenu) return true;
+      }
+      return false;
+    }();
+    return handler ? menu : nullptr;
+  }
+
+  bool VrMenuCursor::focusBarter(void* menu, int focus, int tab) {
+    using Action = bool (__thiscall*)(void*, int, int);
+    auto dispatch = reinterpret_cast<Action>(VrGame::BarterGamepad);
+    auto list = uintptr_t(menu) + (focus == 13 ? VrGame::BarterSellList : VrGame::BarterBuyList);
+    if (field<uintptr_t>(menu, VrGame::BarterActiveList) != list)
+      dispatch(menu, focus, 1);
+    // An empty side can refuse focus. Never scroll the opposite list.
+    if (field<uintptr_t>(menu, VrGame::BarterActiveList) != list) return false;
+    if (tab) dispatch(menu, tab, 1);
+    return true;
+  }
+
+  bool VrMenuCursor::dialogueOnTop() {
+    using TopFn = bool (__cdecl*)(uint32_t);
+    static const bool found = VrGameMemory::matches(VrGame::IsTopMenu,
+      VrGame::IsTopMenuPrologue, sizeof(VrGame::IsTopMenuPrologue));
+    return g_installed && found && reinterpret_cast<TopFn>(VrGame::IsTopMenu)(VrGame::DialogMenuId);
+  }
+
+
+  const VrPointerState& VrMenuCursor::current() {
+    return g_state;
   }
 
 

@@ -13,6 +13,31 @@ namespace dxvk {
    * and in findings/hud.md for the HUD.
    */
   namespace VrGame {
+    // Steam 1.4.0.525. Bound call lookups to individual functions (PC
+    // symbol extents from momusdigital/fnv_decomp 25c25ec, build/units.json).
+    namespace Stealth {
+      struct Range { uintptr_t start; size_t length; };
+      constexpr Range Hud          {0x7732D0, 733};
+      constexpr Range Projectile   {0x9BBEF0, 1399};
+      constexpr Range HitMe        {0x89A760, 11898};
+      constexpr Range Health       {0x898650, 415};
+      constexpr Range Explosion    {0x9C3190, 1938};
+      constexpr Range Kill         {0x89D900, 7128};
+      constexpr Range Unpack       {0x87B990, 5312};
+      constexpr uintptr_t SetBase  = 0x575690;
+      constexpr uintptr_t SetHit   = 0x8A52C0;
+      constexpr uintptr_t ClearHit = 0x8A5300;
+      constexpr uintptr_t Queue    = 0x87AFF0;
+      constexpr uintptr_t Reaction = 0x8B87A0;
+      constexpr Range MurderAlarm  {0x8C09E0, 1242};
+      constexpr uintptr_t MinorCrime = 0x8B7C00;
+      constexpr uintptr_t MajorCrime = 0x8B7D20;
+      constexpr uintptr_t Detect   = 0x973710;
+      constexpr uintptr_t Lists    = 0x11E0E80;
+      constexpr uintptr_t Shooter  = 0xFC;
+      constexpr uintptr_t Caution  = 0x5F8;
+      constexpr uintptr_t Murder   = 0xC4;
+    }
 
     /** Call to Main::Swap in the main loop's frame function, after the game logic */
     constexpr uintptr_t SwapCallSite = 0x0086EDE8;
@@ -322,6 +347,15 @@ namespace dxvk {
     constexpr uintptr_t BeamUpdateSlot       = 0x0108C6D4;
     constexpr uintptr_t BeamUpdate           = 0x00979330;
     constexpr uintptr_t ProjectileShooter    = 0xFC;
+    // 32-bit JIP LN GameObjects.h Projectile and GameForms.h BGSProjectile.
+    constexpr uintptr_t ShotWeapon           = 0xF8;
+    constexpr uintptr_t ShotRange            = 0x14C;
+    constexpr uintptr_t ShotFlags            = 0xC8;
+    constexpr uintptr_t ShotPitch            = 0x24;
+    constexpr uintptr_t ShotYaw              = 0x2C;
+    constexpr uintptr_t ShotBaseFlags        = 0x60;
+    constexpr uintptr_t ShotBaseKind         = 0x62;
+    constexpr uintptr_t ShotBaseRange        = 0x6C;
     constexpr uintptr_t RefProjectileNodeSlot = 0x20C;
 
     /**
@@ -495,6 +529,19 @@ namespace dxvk {
     constexpr uintptr_t RendererDevice            = 0x288;
     constexpr uintptr_t RendererViewProj          = 0xA00;
     constexpr uintptr_t RendererPosAdjust         = 0x011F474C;
+
+    // 1.4.0.525 NiTriBasedGeomData layouts. The two concrete vtables
+    // distinguish indexed faces from strips before their tail is read.
+    constexpr uintptr_t TriShapeDataVtable     = 0x0109DAC4;
+    constexpr uintptr_t TriStripsDataVtable    = 0x0109D8AC;
+    constexpr uintptr_t GeometryAlphaProperty  = 0x9C;
+    constexpr uintptr_t AlphaPropertyFlags     = 0x18;
+    constexpr uintptr_t GeometryTriangleCount  = 0x40;
+    constexpr uintptr_t ShapeIndexCount        = 0x44;
+    constexpr uintptr_t ShapeIndexData         = 0x48;
+    constexpr uintptr_t StripCount             = 0x44;
+    constexpr uintptr_t StripLengths           = 0x48;
+    constexpr uintptr_t StripIndexData         = 0x4C;
 
     /** NiGeometryData: vertex count (u16) and model-space positions (NiPoint3) */
     constexpr uintptr_t GeometryDataVertexCount   = 0x08;
@@ -1051,6 +1098,22 @@ namespace dxvk {
     constexpr uintptr_t IsRenderedMenuOnTop        = 0x00707B30;
     constexpr uintptr_t GetMenuTile                = 0x00A09030;
     constexpr uint32_t  MessageMenuId              = 0x3E9;
+    // 1.4.0.525 BarterMenu::UpdateLists populates +A8 from the
+    // player and +D8 from the vendor. DoGamepad changes the active list.
+    constexpr uint32_t BarterMenuId = 0x41D;
+    constexpr uintptr_t BarterInstance = 0x011D8FA4;
+    constexpr uintptr_t BarterGamepad = 0x0072F4B0;
+    constexpr uintptr_t BarterSellList = 0xA8;
+    constexpr uintptr_t BarterBuyList = 0xD8;
+    constexpr uintptr_t BarterActiveList = 0x108;
+    // ContainerMenu::UpdateLists, DoGamepad and HandleMouseover, 1.4.0.525.
+    constexpr uint32_t ContainerMenuId = 0x3F0;
+    constexpr uintptr_t ContainerInstance = 0x011D93F8;
+    constexpr uintptr_t ContainerGamepad = 0x0075D250;
+    constexpr uintptr_t ContainerPlayerList = 0x98;
+    constexpr uintptr_t ContainerOtherList = 0xC8;
+    constexpr uintptr_t ContainerActiveList = 0xF8;
+    constexpr uint32_t  DialogMenuId               = 1009;
     constexpr uint32_t  QuantityMenuId             = 0x3F8;
     constexpr uint32_t  ComputersMenuId            = 0x423;
 
@@ -1478,6 +1541,8 @@ namespace dxvk {
     constexpr uintptr_t SettingUseBlurShader              = 0x011C7768;
     constexpr uintptr_t SettingLightEffectFadeDuration    = 0x011DB2BC;
     /// Display settings named by JIP LN and JohnnyGuitar NVSE (same addresses)
+    constexpr uintptr_t SettingShadowFadeStart            = 0x011C7568;
+    constexpr uintptr_t SettingShadowFadeRange            = 0x011C7400;
     constexpr uintptr_t SettingDrawShadows                = 0x011C74D4;
     constexpr uintptr_t SettingActorShadowCountInt        = 0x011C72D8;
     constexpr uintptr_t SettingActorShadowCountExt        = 0x011C72E4;
@@ -2010,6 +2075,7 @@ namespace dxvk {
     constexpr uintptr_t UpdateCursorCallSite = 0x0070CD31;
     constexpr uintptr_t UpdateCursor         = 0x007118D0;
     constexpr uintptr_t InterfaceCursorTile  = 0x28;
+    constexpr uintptr_t InterfaceMenuStack = 0x114;
 
     /**
      * InterfaceManager+0xCC, the tile under the cursor (pOverTileTarget):
@@ -2429,20 +2495,6 @@ namespace dxvk {
     constexpr uintptr_t DrawWorldImageSpace      = 0x00875FD0;
     constexpr uintptr_t MultiThreadedRendering   = 0x011F94B4;
     constexpr uintptr_t SettingInt               = 0x0043D4D0;
-
-    /**
-     * Shadow lights of the world shadow scene node (ShadowSceneNodes[0]):
-     * the list's first item, each item being { next, previous, light }.
-     * A shadow light keeps the planes of its shadow box in the clip space of
-     * the camera that drew the first shadowed geometry, and only renders
-     * again with fresh planes once the flag below is cleared, which
-     * ShadowSceneLight::MTRenderFrustumDepthMap (0x00B9F780) does after
-     * drawing the light's shadow map.
-     */
-    constexpr uint32_t ShadowSceneNodeShadowLightsOffset   = 0xC0;
-    constexpr uint32_t ShadowListItemNextOffset            = 0x00;
-    constexpr uint32_t ShadowListItemLightOffset           = 0x08;
-    constexpr uint32_t ShadowLightClipPlanesReadyOffset    = 0x208;
 
     /**
      * The first-person model is drawn with its root's translation set to
@@ -2960,6 +3012,14 @@ namespace dxvk {
     constexpr uint32_t  FormFlagDeleted            = 0x20;
     constexpr uint8_t   FormTypeWeapon             = 0x28;
     constexpr uint8_t   FormTypeArmor              = 0x18;
+    // xNVSE GameForms.h, TESObjectWEAP (32-bit), including component vtables.
+    constexpr uintptr_t WeaponBaseWeight           = 0x090;
+    constexpr uintptr_t WeaponBaseDamage           = 0x0A0;
+    constexpr uintptr_t WeaponNumProjectiles       = 0x11E;
+    constexpr uintptr_t WeaponFireRate             = 0x134;
+    constexpr uintptr_t WeaponRumbleLeft           = 0x13C;
+    constexpr uintptr_t WeaponRumbleRight          = 0x140;
+    constexpr uintptr_t WeaponRumbleDuration       = 0x144;
     constexpr uintptr_t WeaponFlags                = 0x100;
     constexpr uint8_t   WeaponFlagNotPlayable      = 0x80;
     /// TESObjectWEAP::IsAutomaticWeapon (0x00524B40) tests this bit of the
@@ -4238,6 +4298,12 @@ namespace dxvk {
     constexpr uintptr_t MenuBackgroundUnlockCall     = 0x0087232C;
     constexpr uintptr_t ResetMultiBoundsCallSite     = 0x0086EBCC;
     constexpr uintptr_t TesSingleton                 = 0x011DEA10;
+    // TES, GridCellArray and TESObjectCELL::CellRenderData, game 1.4.0.525.
+    constexpr uintptr_t TesCellGrid=0x08, TesObjectRoot=0x0C, TesInteriorCell=0x34;
+    constexpr uintptr_t CellGridSide=0x0C, CellGridEntries=0x10;
+    constexpr uintptr_t RefParentCellOffset=0x40, CellRenderDataOffset=0xC4;
+    constexpr uintptr_t GeometryBuffer=0x34, BufferTrianglePoints=0x2C, BufferTriangles=0x50;
+    constexpr uintptr_t ShapeDynamicData=0x0109E32C, StripsDynamicData=0x0109FC54;
     constexpr uintptr_t TextureManager               = 0x011F91A8;
     constexpr uintptr_t ImageSpaceEndOfFrameEnabled  = 0x011AD884;
     constexpr uintptr_t MainRenderingMenuBackground  = 0x9C;

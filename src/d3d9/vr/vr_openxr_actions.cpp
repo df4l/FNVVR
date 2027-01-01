@@ -27,7 +27,7 @@ namespace dxvk {
   const std::vector<VrXrDigitalAction>& vrOpenXrDigitalActions() {
     static const std::vector<VrXrDigitalAction> actions = {
       { VrAction::Attack,           "attack",        "Attack",                          "/user/hand/right/input/trigger/value"    },
-      { VrAction::TwoHandGrip,      "two_hand_grip", "Hold the weapon with both hands", "/user/hand/left/input/squeeze/value"     },
+      { VrAction::TwoHandGrip,      "two_hand_grip", "Support weapon or reload manually", "/user/hand/left/input/squeeze/value"     },
       { VrAction::Activate,         "activate",      "Activate",                        "/user/hand/right/input/a/click"          },
       { VrAction::Jump,             "jump",          "Jump",                            "/user/hand/right/input/b/click"          },
       { VrAction::Reload,           "reload",        "Reload",                          "/user/hand/left/input/x/click"           },
@@ -39,7 +39,7 @@ namespace dxvk {
       { VrAction::Pause,            "pause",         "Pause menu",                      "/user/hand/left/input/menu/click"        },
       { VrAction::Grab,             "grab",          "Grab",                            "/user/hand/right/input/squeeze/value"    },
       { VrAction::Wait,             "wait",          "Wait",                            nullptr                                   },
-      { VrAction::Magazine,         "magazine",      "Take out, take and insert a magazine (left hand)", "/user/hand/left/input/trigger/value" },
+      { VrAction::Magazine,         "magazine",      "Thrown weapon interaction (left trigger)", "/user/hand/left/input/trigger/value" },
       { VrAction::MenuSelect,       "select",        "Select",                          "/user/hand/right/input/a/click"          },
       { VrAction::MenuBack,         "back",          "Back",                            "/user/hand/right/input/b/click"          },
       { VrAction::MenuAlternate,    "alternate",     "Alternate action",                "/user/hand/left/input/x/click"           },

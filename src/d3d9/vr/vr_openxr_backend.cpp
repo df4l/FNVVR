@@ -435,6 +435,8 @@ namespace dxvk {
     }
 
     if (count >= VrEyeCount) {
+      m_maxEye.width=std::min(views[0].maxImageRectWidth,views[1].maxImageRectWidth);
+      m_maxEye.height=std::min(views[0].maxImageRectHeight,views[1].maxImageRectHeight);
       m_recommended.width  = views[0].recommendedImageRectWidth;
       m_recommended.height = views[0].recommendedImageRectHeight;
     }
@@ -1028,6 +1030,24 @@ namespace dxvk {
   }
 
 
+  bool VrOpenXrBackend::resizeEyeTargets(VrExtent extent) {
+    // At startup submitFrame still chooses the format. Live changes must be
+    // atomic: an allocation failure cannot leave eyes of different sizes.
+    if (!m_session || !m_copy || !m_eyes[0].handle) return true;
+    for (auto& eye:m_eyes) if (eye.acquired>=0) return false;
+    std::array<Swapchain,VrEyeCount> next={};
+    for (unsigned i=0;i<VrEyeCount;i++) {
+      if (!prepareSwapchain(next[i],extent,m_eyes[0].format,i?"right eye":"left eye")) {
+        for (auto& eye:next) destroySwapchain(eye);
+        return false;
+      }
+    }
+    m_copy->waitIdle();
+    m_eyes.swap(next);
+    for (auto& eye:next) destroySwapchain(eye);
+    return true;
+  }
+
   bool VrOpenXrBackend::prepareSwapchain(Swapchain& swapchain, VrExtent extent, VkFormat sourceFormat, const char* what) {
     if (swapchain.handle != XR_NULL_HANDLE && swapchain.extent.width == extent.width
      && swapchain.extent.height == extent.height && swapchain.format == sourceFormat)
@@ -1512,7 +1532,10 @@ namespace dxvk {
       return (to - from) * 1000.0;
     };
 
-    if (frame.submitted && m_statsRunning) {
+    bool continuous = frame.submitted && m_statsRunning && periodMs > 0
+      && std::abs(double(m_waitPeriod)-double(m_frameState.predictedDisplayPeriod)) <= 10000.0
+      && m_waitTarget > m_previousTarget && frame.ended > m_previousEnd;
+    if (continuous) {
       VrFrameCycle cycle = { };
       cycle[uint32_t(VrFrameStep::Interval)]   = ms(frame.waitEnd,     waitEnd);
       cycle[uint32_t(VrFrameStep::Render)]     = ms(frame.waitEnd,     frame.submitStart) - frame.syncMs - frame.panelMs;
@@ -1524,6 +1547,15 @@ namespace dxvk {
       cycle[uint32_t(VrFrameStep::Panels)]     = frame.panelMs;
       cycle[uint32_t(VrFrameStep::Wait)]       = ms(waitStart,         waitEnd);
 
+      // End-to-end uses the wait *before* this submission. The existing
+      // wait-to-wait cycle includes the wait for the following frame.
+      VrFrameCycle delivered = cycle;
+      delivered[uint32_t(VrFrameStep::Interval)] = ms(m_previousEnd, frame.ended);
+      delivered[uint32_t(VrFrameStep::After)] = ms(m_previousEnd, frame.waitStart);
+      delivered[uint32_t(VrFrameStep::Wait)] = ms(frame.waitStart, frame.waitEnd);
+      m_pacing.add(periodMs, ms(m_previousWake, frame.waitEnd),
+        double(m_waitTarget - m_previousTarget)*1e-6, delivered);
+
       m_hasLastCycle = true;
       m_lastCycle    = cycle;
       m_lastCycleEnd = wallClockSeconds();
@@ -1531,12 +1563,18 @@ namespace dxvk {
       if (m_stats.add(cycle))
         logFrameStats();
     } else if (frame.submitted && periodMs > 0.0) {
+      m_pacing = {};
       m_stats        = VrFrameStats(std::max(1u, uint32_t(StatsPeriodSeconds * 1000.0 / periodMs)), periodMs);
       m_statsRunning = true;
     } else {
       m_statsRunning = false;
     }
 
+    m_previousEnd = frame.ended;
+    m_previousWake = frame.waitEnd;
+    m_previousTarget = m_waitTarget;
+    m_waitTarget = m_frameState.predictedDisplayTime;
+    m_waitPeriod = m_frameState.predictedDisplayPeriod;
     m_frameClock = FrameClock();
     m_frameClock.waitStart = waitStart;
     m_frameClock.waitEnd   = waitEnd;
@@ -1565,6 +1603,28 @@ namespace dxvk {
       ", xrEndFrame ", step(VrFrameStep::HandOff), ", after submission ", step(VrFrameStep::After),
       ", waiting for the runtime ", step(VrFrameStep::Wait)));
 
+    const auto& p = m_pacing;
+    if (p.submitted.count) {
+      auto series = [&](const VrFramePacing::Distribution& d) {
+        auto quantile = [&](unsigned q) {
+          double v = d.percentile(q);
+          return v >= 200.0 ? std::string(">=200") : fixed(v);
+        };
+        return quantile(50)+"/"+quantile(95)+"/"+quantile(99)+"/"+fixed(d.maximum);
+      };
+      Logger::info(str::format("VR: pacing OpenXR n=",p.submitted.count," budget_ms=",fixed(p.period),
+        " P50/P95/P99/max_ms end=",series(p.submitted)," wake=",series(p.wake),
+        " mean_abs_error_ms=",fixed(p.errorSum/p.submitted.count)," error>=1ms=",p.offTarget,
+        " alternating_pairs=",p.alternating," long>=1.5x=",p.longFrames,
+        " longest_run=",p.longestRun," stalls>=100ms=",p.stalls," predicted_gaps=",p.scheduleGaps));
+      auto part = [&](VrFrameStep s) { return fixed(p.worst[uint32_t(s)]); };
+      Logger::info(str::format("VR: pacing worst #",p.worstIndex," ms total=",part(VrFrameStep::Interval),
+        " after=",part(VrFrameStep::After)," wait_and_events=",part(VrFrameStep::Wait),
+        " eyes=",part(VrFrameStep::Render)," panels=",part(VrFrameStep::Panels),
+        " sync=",part(VrFrameStep::Sync)," copy=",part(VrFrameStep::Submit),
+        " xrEndFrame=",part(VrFrameStep::HandOff)," predicted_step=",fixed(p.worstPrediction)));
+    }
+    m_pacing = {};
     m_stats.reset();
   }
 

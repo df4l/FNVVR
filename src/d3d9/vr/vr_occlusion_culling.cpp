@@ -9,6 +9,7 @@
 #include "vr_game_addresses.h"
 #include "vr_game_memory.h"
 #include "vr_occlusion_culling.h"
+#include "vr_render_passes.h"
 
 namespace dxvk {
 
@@ -67,7 +68,6 @@ namespace dxvk {
     constexpr const char* KindNames[] = { "objects", "trees", "actors", "doors and activators", "land, terrain LOD and grass" };
 
     using AccumulateFn    = void  (__cdecl*)(void* camera, void* scene, void* culler);
-    using OpaqueFn        = void  (__cdecl*)(void* camera, void* accumulator, uint32_t flag);
     using OnVisibleFn     = void  (__fastcall*)(void* node, void* unused, void* culler);
     using GetRttiFn       = const void* (__fastcall*)(void* object, void* unused);
     using WithinFrustumFn = bool  (__fastcall*)(void* shape, void* unused, void* planes);
@@ -77,7 +77,6 @@ namespace dxvk {
     // The functions the redirected calls and slots reached: the game's, or
     // another mod's hook
     uintptr_t g_accumulate          = VrGame::AccumulateScene;
-    uintptr_t g_opaque              = VrGame::RenderScenePreResolveDepth;
     uintptr_t g_fadeOnVisible       = VrGame::FadeNodeOnVisible;
     uintptr_t g_treeOnVisible       = VrGame::TreeNodeOnVisible;
     uintptr_t g_multiBoundOnVisible = VrGame::MultiBoundNodeOnVisible;
@@ -313,7 +312,7 @@ namespace dxvk {
     };
 
     bool found = VrGameMemory::canChainCall(VrGame::SceneAccumulateCallSite, VrGame::AccumulateScene)
-      && VrGameMemory::canChainCall(VrGame::SceneOpaqueCallSite, VrGame::RenderScenePreResolveDepth)
+      && VrRenderPasses::ensureOpaqueHook()
       && slotUsable(VrGame::FadeNodeOnVisibleSlot, VrGame::FadeNodeOnVisible)
       && slotUsable(VrGame::TreeNodeOnVisibleSlot, VrGame::TreeNodeOnVisible)
       && slotUsable(VrGame::MultiBoundNodeOnVisibleSlot, VrGame::MultiBoundNodeOnVisible)
@@ -322,8 +321,6 @@ namespace dxvk {
     if (!found
      || !VrGameMemory::chainCall(VrGame::SceneAccumulateCallSite, VrGame::AccumulateScene,
           reinterpret_cast<const void*>(&VrOcclusionCulling::accumulateHook), &g_accumulate)
-     || !VrGameMemory::chainCall(VrGame::SceneOpaqueCallSite, VrGame::RenderScenePreResolveDepth,
-          reinterpret_cast<const void*>(&VrOcclusionCulling::opaqueHook), &g_opaque)
      || !VrGameMemory::chainVirtual(VrGame::FadeNodeOnVisibleSlot, VrGame::FadeNodeOnVisible,
           reinterpret_cast<const void*>(&VrOcclusionCulling::fadeOnVisibleHook), &g_fadeOnVisible)
      || !VrGameMemory::chainVirtual(VrGame::TreeNodeOnVisibleSlot, VrGame::TreeNodeOnVisible,
@@ -549,7 +546,7 @@ namespace dxvk {
   }
 
 
-  bool VrOcclusionCulling::readView(void* renderer, void* camera, VrOcclusionView& view) const {
+  bool VrOcclusionCulling::readView(IDirect3DDevice9* device, void* renderer, void* camera, VrOcclusionView& view) {
     const float* posAdjust = reinterpret_cast<const float*>(VrGame::RendererPosAdjust);
     const float* invView   = &field<float>(renderer, VrGame::RendererInvView);
     const float* position  = &field<float>(camera, VrGame::ObjectWorldTranslation);
@@ -564,7 +561,7 @@ namespace dxvk {
 
     D3DVIEWPORT9 viewport = { };
 
-    if (FAILED(m_device->GetViewport(&viewport)) || !viewport.Width || !viewport.Height)
+    if (FAILED(device->GetViewport(&viewport)) || !viewport.Width || !viewport.Height)
       return false;
 
     std::memcpy(view.posAdjust, posAdjust, sizeof(view.posAdjust));
@@ -607,7 +604,7 @@ namespace dxvk {
     VrOcclusionView view;
     IDirect3DSurface9* depth = nullptr;
 
-    if (!readView(renderer, camera, view) || FAILED(m_device->GetDepthStencilSurface(&depth)) || !depth)
+    if (!readView(m_device, renderer, camera, view) || FAILED(m_device->GetDepthStencilSurface(&depth)) || !depth)
       return;
 
     depth->Release();
@@ -1058,9 +1055,7 @@ namespace dxvk {
   }
 
 
-  void __cdecl VrOcclusionCulling::opaqueHook(void* camera, void* accumulator, uint32_t flag) {
-    game<OpaqueFn>(g_opaque)(camera, accumulator, flag);
-
+  void VrOcclusionCulling::afterOpaque(void* camera) {
     VrOcclusionCulling* self = g_occlusion;
 
     if (self && self->active() && self->m_camera) {

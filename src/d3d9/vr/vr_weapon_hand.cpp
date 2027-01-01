@@ -764,6 +764,50 @@ namespace dxvk {
   }
 
 
+  void VrWeaponHand::sampleShots() {
+    using Lookup = uint8_t* (__cdecl*)(uint32_t);
+    for (auto& trace : m_traces) {
+      if (!trace.id) continue;
+      // Never dereference a saved address. The game can remove the bullet
+      // before the next frame, including after a point-blank impact.
+      auto shot = reinterpret_cast<Lookup>(VrGame::FormById)(trace.id);
+      if (!shot || uintptr_t(shot)!=trace.instance
+       || !VrGameMemory::readable(uintptr_t(shot),VrGame::ShotRange+sizeof(float))
+       || readField<uint8_t>(shot,VrGame::FormType)!=VrGame::FormTypeMissileProjectile
+       || readField<uint32_t>(shot,VrGame::FormId)!=trace.id
+       || readField<const uint8_t*>(shot,VrGame::ProjectileShooter)!=player()) {
+        Logger::info(str::format("VR: flight id=",trace.id," lost after frames=",trace.frame));
+        trace.id=0;
+        continue;
+      }
+      ++trace.frame;
+      bool hit=readField<uint8_t>(shot,VrGame::ProjectileHasImpacted)!=0;
+      bool timeout=trace.frame>=120;
+      if (!hit && !timeout && (trace.frame & (trace.frame-1))) continue;
+
+      auto pos=readVector(shot,VrGame::RefLocation);
+      uint32_t targetId=0;
+      const char* event=timeout ? "timeout" : "sample";
+      if (hit) {
+        event="impacted-last-position";
+        auto impact=readField<const uint8_t*>(shot,VrGame::ProjectileImpacts);
+        // ImpactData begins with a 32-bit reference followed by world position.
+        if (impact && VrGameMemory::readable(uintptr_t(impact),4+sizeof(VrVector3))) {
+          event="impact";
+          pos=readVector(impact,4);
+          auto ref=readField<const uint8_t*>(impact,0);
+          if (ref && VrGameMemory::readable(uintptr_t(ref),VrGame::FormId+4))
+            targetId=readField<uint32_t>(ref,VrGame::FormId);
+        }
+      }
+      auto offset=vrShotInScope(trace.scope,pos);
+      Logger::info(str::format("VR: flight id=",trace.id," frame=",trace.frame," ",event,
+        " scope m(right,up,forward)=",offset.x,",",offset.y,",",offset.z," ref=",targetId));
+      if (hit || timeout) trace.id=0;
+    }
+  }
+
+
   void VrWeaponHand::beginFrame(
     const VrGameCameraPose&     gameCamera,
     const VrGameCameraPose*     hand,
@@ -771,6 +815,7 @@ namespace dxvk {
           bool                  grip,
           VrFirstPersonMode     mode,
           float                 dt) {
+    sampleShots();
     // The right hand also points at the Pip-Boy's screen to touch it
     bool handPosed = mode == VrFirstPersonMode::Hands || mode == VrFirstPersonMode::FreeHands
       || (mode == VrFirstPersonMode::PipBoy && m_pipBoyTouch);
@@ -813,6 +858,17 @@ namespace dxvk {
 
     if (otherHand)
       m_otherHand = *otherHand;
+
+    // Integrate once per stereo pair, never in the per-eye placement hooks.
+    m_shotPulse = {};
+    if (m_recoil.owner) {
+      auto actor = hand && mode == VrFirstPersonMode::Hands ? player() : nullptr;
+      // Fire may transiently clear IsWeaponOut during animation. Check the
+      // equipped form here. Actual model placement still requires a drawn gun.
+      auto form = actor ? weaponForm(actor) : nullptr;
+      m_shotPulse = m_recoil.step(form, dt);
+      m_logKick = m_shotPulse.ns && m_renderKickLogs < 24;
+    }
   }
 
 
@@ -895,6 +951,7 @@ namespace dxvk {
     VrVector3 muzzle;
     bool thrown    = g_weaponHand && g_weaponHand->m_throwing && shooter == player();
     bool handAimed = thrown || handMuzzle(shooter, muzzle);
+    bool scoped = false;
 
     if (thrown) {
       // Along the hand's motion, without the game's spread: the hand
@@ -908,7 +965,24 @@ namespace dxvk {
       heading = aim.yaw;
       pitch   = aim.pitch;
     } else if (handAimed) {
-      VrHeadAngles aim = vrComputeAimAngles(g_weaponHand->m_aimDirection);
+      // PiP renders from the muzzle. Never combine that frame's direction
+      // with another animation sample's muzzle position.
+      auto& hand = *g_weaponHand;
+      scoped = hand.m_scopesEnabled && hand.m_hasScopeLens
+                 && hand.m_scopeKind == VrOpticKind::Scope
+                 && hand.m_scopeShot.matches(weapon) && hand.m_scopeForm == weapon
+                 && hand.m_scopeShot.closeTo(muzzle);
+      if (scoped) muzzle = hand.m_scopeShot.origin;
+      VrHeadAngles aim = vrComputeAimAngles(scoped ? hand.m_scopeShot.forward : hand.m_aimDirection);
+      if (hand.m_hasScopeLens && hand.m_scopeKind == VrOpticKind::Scope && hand.m_scopeShotLogs < 40) {
+        ++hand.m_scopeShotLogs;
+        VrHeadAngles barrel = vrComputeAimAngles(hand.m_aimDirection);
+        constexpr float deg = 57.2957795f;
+        Logger::info(str::format("VR: PiP shot source=", scoped ? "reticle" : "barrel",
+          " barrel-minus-source deg(right,up)=",
+          std::remainder(barrel.yaw - aim.yaw, 6.28318531f) * deg, ",", (aim.pitch - barrel.pitch) * deg,
+          " spread deg(right,up)=", spreadHeading * deg, ",", -spreadPitch * deg));
+      }
 
       x = muzzle.x;
       y = muzzle.y;
@@ -919,15 +993,94 @@ namespace dxvk {
 
     // The projectile is initialised, and aimed by the auto-aim, before
     // Create returns
-    if (g_weaponHand)
-      g_weaponHand->m_handAimedShot = handAimed;
+    auto* owner = g_weaponHand;
+    bool previous = owner && owner->m_handAimedShot;
+    VrHeadAngles saved = owner ? owner->m_launchAngles : VrHeadAngles{};
+    if (owner) {
+      owner->m_handAimedShot = handAimed;
+      owner->m_launchAngles = {heading,pitch};
+    }
 
     void* result = reinterpret_cast<ProjectileCreateFn>(g_previousProjectileCreate)(
       projectile, shooter, target, weapon, x, y, z, heading, pitch,
       a9, a10, a11, a12, spreadHeading, spreadPitch, a15);
 
-    if (g_weaponHand)
-      g_weaponHand->m_handAimedShot = false;
+    if (owner && owner==g_weaponHand) {
+      owner->m_handAimedShot = previous;
+      owner->m_launchAngles = saved;
+    }
+
+    // Only a projectile which the player actually launched causes kick.
+    // Read the equipped form instead of dereferencing a foreign hook argument.
+    if (result && handAimed && !thrown && weapon && g_weaponHand) {
+      auto& hand = *g_weaponHand;
+      auto form = hand.weaponForm(static_cast<const uint8_t*>(shooter));
+      if (form && form == weapon) {
+        VrShotData data {
+          readField<uint8_t>(form, VrGame::WeaponAnimationType),
+          (readField<uint8_t>(form, VrGame::WeaponFlags) & VrGame::WeaponFlagAutomatic) != 0,
+          readField<uint8_t>(form, VrGame::WeaponNumProjectiles),
+          readField<float>(form, VrGame::WeaponBaseWeight),
+          float(readField<uint16_t>(form, VrGame::WeaponBaseDamage)),
+          readField<float>(form, VrGame::WeaponFireRate),
+          readField<float>(form, VrGame::WeaponRumbleLeft),
+          readField<float>(form, VrGame::WeaponRumbleRight),
+          readField<float>(form, VrGame::WeaponRumbleDuration)
+        };
+        hand.m_recoil.fire(form, data, hand.m_twoHanded || hand.m_braced);
+        auto shot = static_cast<uint8_t*>(result);
+        if ((scoped || hand.m_ballisticLogs < 48)
+         && VrGameMemory::readable(uintptr_t(shot),VrGame::ShotRange+sizeof(float))
+         && readField<uint8_t>(shot,VrGame::FormType)==VrGame::FormTypeMissileProjectile
+         && readField<void*>(shot,VrGame::ProjectileShooter)==shooter
+         && readField<void*>(shot,VrGame::ShotWeapon)==weapon) {
+          auto base = readField<const uint8_t*>(shot,VrGame::RefBaseForm);
+          if (base && VrGameMemory::readable(uintptr_t(base),VrGame::ShotBaseRange+sizeof(float))
+           && readField<uint8_t>(base,VrGame::FormType)==0x33) {
+            float& range = field<float>(shot,VrGame::ShotRange);
+            float old = range;
+            auto kind = readField<uint16_t>(base,VrGame::ShotBaseKind);
+            auto flags = readField<uint16_t>(base,VrGame::ShotBaseFlags);
+            if (scoped && data.type==WeaponTypeRifle && data.pellets==1)
+              range = vrScopedTravel(old,kind,flags);
+            if (hand.m_ballisticLogs < 48) {
+              ++hand.m_ballisticLogs;
+              auto id=readField<uint32_t>(shot,VrGame::FormId);
+              if (scoped && id) {
+                static const bool lookup=VrGameMemory::matchesUnlessRewritten(
+                  VrGame::FormById,VrGame::FormByIdPrologue,sizeof(VrGame::FormByIdPrologue));
+                if (lookup) {
+                  for (auto& trace : hand.m_traces) {
+                    if (trace.id) continue;
+                    trace={id,uintptr_t(shot),hand.m_scopePose,0};
+                    auto pos=vrShotInScope(trace.scope,readVector(shot,VrGame::RefLocation));
+                    Logger::info(str::format("VR: flight id=",id," spawn scope m(right,up,forward)=",
+                      pos.x,",",pos.y,",",pos.z));
+                    break;
+                  }
+                }
+              }
+              Logger::info(str::format("VR: launch scoped=", int(scoped),
+                " id=",id," kind=",unsigned(kind)," baseFlags=",unsigned(flags),
+                " weaponType=",int(data.type)," pellets=",unsigned(data.pellets),
+                " hitscan=", readField<uint32_t>(shot,VrGame::ShotFlags)&1u,
+                " range m(base,created,final)=",readField<float>(base,VrGame::ShotBaseRange)/VrGameUnitsPerMetre,
+                ",",old/VrGameUnitsPerMetre,",",range/VrGameUnitsPerMetre,
+                " engine delta deg(right,up)=",
+                std::remainder(readField<float>(shot,VrGame::ShotYaw)-heading,2.f*Pi)*DegreesPerRadian,
+                ",",(pitch-readField<float>(shot,VrGame::ShotPitch))*DegreesPerRadian));
+            }
+          }
+        }
+        if (hand.m_loggedRecoil != form && hand.m_recoil.owner == form) {
+          hand.m_loggedRecoil = form;
+          Logger::info(str::format("VR: recoil form=", readField<uint32_t>(form, VrGame::FormId),
+            " type=", unsigned(data.type), " damage=", data.damage, " weight=", data.weight,
+            " pellets=", data.pellets, " haptic=", hand.m_recoil.pulse.right,
+            " duration ms=", hand.m_recoil.pulse.ns / 1000000));
+        }
+      }
+    }
 
     // A missile reads its speed as it moves, a grenade got it while it was
     // created
@@ -1164,6 +1317,14 @@ namespace dxvk {
     // The weapon drawn in the hand already sways with the wobble, and the
     // spread is applied once when the shot is aimed.
     if (g_weaponHand && g_weaponHand->m_handAimedShot) {
+      // AimProjectile may have already recomputed angles before this call.
+      // Set its outputs explicitly, with spread already included exactly once.
+      if (heading && pitch && !g_weaponHand->m_throwing
+       && VrGameMemory::readable(uintptr_t(heading),sizeof(float))
+       && VrGameMemory::readable(uintptr_t(pitch),sizeof(float))) {
+        *heading = g_weaponHand->m_launchAngles.yaw;
+        *pitch = g_weaponHand->m_launchAngles.pitch;
+      }
       if (!g_weaponHand->m_loggedAutoAim) {
         Logger::info("VR: The game's auto-aim is skipped for shots aimed with the hand");
         g_weaponHand->m_loggedAutoAim = true;
@@ -1228,6 +1389,8 @@ namespace dxvk {
         m_otherHand.position - m_hand.position);
     }
 
+    if (m_scopeKind == VrOpticKind::Scope && m_recoil.active(m_scopeForm))
+      m_recoil.apply(hand);
     VrGameRotation rotation = vrCameraRotation(hand) * m_scopeRotation;
 
     // The columns of a rotation are the axes: x along the barrel, y up and
@@ -1236,6 +1399,8 @@ namespace dxvk {
     lens.eyepiece.forward  = { rotation.m[0][0], rotation.m[1][0], rotation.m[2][0] };
     lens.eyepiece.up       = { rotation.m[0][1], rotation.m[1][1], rotation.m[2][1] };
     lens.eyepiece.right    = { rotation.m[0][2], rotation.m[1][2], rotation.m[2][2] };
+    if (m_scopeKind == VrOpticKind::Scope && !vrAlignScopeAxes(lens.eyepiece))
+      return false;
     lens.halfWidth         = m_scopeHalfWidth;
     lens.halfHeight        = m_scopeHalfHeight;
     lens.rectangular       = m_scopeRectangular;
@@ -1365,6 +1530,7 @@ namespace dxvk {
       ? toWorld(placement.objective)
       : readVector(muzzle, VrGame::ObjectWorldTranslation);
 
+    m_scopeForm        = form;
     m_scopeEyepiece    = vrPointToHand(hand, eyepiece);
     m_scopeObjective   = vrPointToHand(hand, objective);
     m_scopeRotation    = vrTranspose(vrCameraRotation(hand)) * axes;
@@ -1697,10 +1863,16 @@ namespace dxvk {
     VrVector3 supportInHand = vrTranspose(vrCameraRotation(hand)) * support;
     bool pointedByBothHands = m_twoHanded && grip == GripKind::TwoHanded;
 
-    if (pointedByBothHands) {
+    if (pointedByBothHands)
       hand = vrComputeTwoHandedPose(hand, support, m_otherHand.position - m_hand.position);
-      rig  = vrComputeRigToHand(m_gameCamera, drawnWeapon, hand);
-    }
+
+    // Apply after the support constraint so the second hand cannot cancel
+    // muzzle climb. placeScope records the lens relative to this same pose.
+    bool kicking = m_recoil.active(form);
+    if (kicking)
+      m_recoil.apply(hand);
+    if (pointedByBothHands || kicking)
+      rig = vrComputeRigToHand(m_gameCamera, drawnWeapon, hand);
 
     // The new world transform of the root, brought back to its parent's frame
     VrGameRotation worldRotation = rig.rotate * readRotation(root, VrGame::ObjectWorldRotation);
@@ -1820,6 +1992,13 @@ namespace dxvk {
       m_casingRotation = readRotation(casing, VrGame::ObjectWorldRotation);
     }
 
+    if (m_logKick && kicking) {
+      m_logKick = false;
+      ++m_renderKickLogs;
+      Logger::info(str::format("VR: rendered recoil pitch deg=",m_recoil.pitch.x*DegreesPerRadian,
+        " back cm=",100.f*m_recoil.back.x," muzzle Z=",m_muzzleOffset.z,
+        " barrel pitch deg=",-vrComputeAimAngles(m_aimDirection).pitch*DegreesPerRadian));
+    }
     placeScope(weapon, muzzle, form, hand, pointedByBothHands, supportInHand);
 
     if (weapon != m_loggedBarrelWeapon) {

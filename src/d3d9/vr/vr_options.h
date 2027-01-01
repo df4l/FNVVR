@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include "vr_graphics.h"
 
 namespace dxvk {
 
@@ -13,6 +14,7 @@ namespace dxvk {
    * them for the options it contains.
    */
   struct VrOptions {
+    VrGraphics graphics;
     /// Speed of smooth turning when none is configured, in degrees per second
     static constexpr float DefaultSmoothTurnSpeed = 120.0f;
 

@@ -6,6 +6,33 @@
 
 namespace dxvk {
 
+  struct VrBarterStep {
+    int focus = 0; // DoGamepad 13 = player, 14 = vendor
+    int tab = 0;   // 4 = previous, 3 = next
+    uint16_t row = 0;
+  };
+
+  // ContainerMenu can decline a side change when the list is empty.
+  // Read its active list again before issuing a tab or row command.
+  template<typename Dispatch>
+  bool vrFocusContainer(uintptr_t& active, uintptr_t target, int focus, int tab, Dispatch dispatch) {
+    if (active != target) dispatch(focus);
+    if (active != target) return false;
+    if (tab) dispatch(tab);
+    return true;
+  }
+
+  struct VrBarterNavigation {
+    uint16_t previous[2] = {};
+    unsigned owner = 0;
+    float delay = 0;
+    bool rowDown = false;
+    VrBarterStep update(VrActionState& actions, float dt);
+  };
+
+  // Only a foreground dialogue or companion wheel consumes X as a laser.
+  bool vrRouteMenuX(VrActionState& actions, bool laser, bool& laserHeld);
+
   /**
    * \brief Gamepad state reported to the game, as in XINPUT_GAMEPAD
    */

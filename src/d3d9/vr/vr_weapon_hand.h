@@ -20,6 +20,7 @@
 #include "vr_throw.h"
 #include "vr_throw_animation.h"
 #include "vr_weapon_aim.h"
+#include "vr_recoil.h"
 
 namespace dxvk {
 
@@ -266,6 +267,14 @@ namespace dxvk {
      * \returns \c false if the weapon has no scope the mod knows
      */
     bool scopeLens(VrScopeLens& lens) const;
+
+    VrShotPulse shotPulse() const { return m_shotPulse; }
+
+    void clearScopeShot() { m_scopeShot = {}; }
+    void recordScopeShot(const VrGameCameraPose& camera) {
+      m_scopePose = camera;
+      m_scopeShot = { m_scopeForm, camera.forward, camera.position };
+    }
 
     /**
      * \brief Turns the scopes on, or off
@@ -867,6 +876,21 @@ namespace dxvk {
     // Muzzle relative to the first-person root, its rotation, and the
     // direction the hand pointed, when the weapon was last drawn in the hand
     // The scope in the frame of the hand holding the weapon, see scopeLens
+    VrRecoil         m_recoil;
+    VrShotPulse      m_shotPulse;
+    const void*      m_loggedRecoil = nullptr;
+    VrScopeShot      m_scopeShot;
+    VrGameCameraPose m_scopePose = {};
+    struct ShotTrace {
+      uint32_t id = 0;
+      uintptr_t instance = 0;
+      VrGameCameraPose scope = {};
+      unsigned frame = 0;
+    };
+    std::array<ShotTrace, 4> m_traces = {};
+    void sampleShots();
+    const uint8_t*   m_scopeForm = nullptr;
+    unsigned         m_scopeShotLogs = 0;
     bool             m_hasScopeLens = false;
     VrVector3        m_scopeEyepiece;
     VrVector3        m_scopeOtherEyepiece;
@@ -1050,6 +1074,9 @@ namespace dxvk {
     // Set while the game creates a projectile aimed with the hand, so that
     // its auto-aim leaves it alone
     bool             m_handAimedShot = false;
+    VrHeadAngles     m_launchAngles = {};
+    unsigned         m_ballisticLogs = 0, m_renderKickLogs = 0;
+    bool             m_logKick = false;
 
     // The thrown weapon in the hand, whether it is armed, and whether the
     // next one is to be shown

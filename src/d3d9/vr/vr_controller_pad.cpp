@@ -111,6 +111,57 @@ namespace dxvk {
   }
 
 
+  VrBarterStep VrBarterNavigation::update(VrActionState& actions, float dt) {
+    const uint16_t dir[] = {navigateButtons(actions.move), navigateButtons(actions.turn)};
+    actions.move = {};
+    actions.turn = {};
+    // The sticks own the filters. Do not send shoulder or trigger actions
+    // that would also change the selected list underneath the next press.
+    for (auto button : {VrAction::MenuPrevious, VrAction::MenuNext,
+                        VrAction::MenuLeftTrigger, VrAction::MenuRightTrigger})
+      actions.setPressed(button, false);
+
+    bool left = dir[0] && dir[0] != previous[0];
+    bool right = dir[1] && dir[1] != previous[1];
+    if (left != right) owner = right ? 1u : 0u;
+    bool fresh = left || right;
+    previous[0] = dir[0];
+    previous[1] = dir[1];
+    bool release = rowDown;
+    rowDown = false;
+    if (fresh) delay = 0;
+    else delay -= std::clamp(dt, 0.f, .1f);
+
+    // Keep A tied to the row currently visible, even during auto-repeat.
+    if (!dir[owner] || actions.isPressed(VrAction::MenuSelect)
+        || actions.isPressed(VrAction::MenuBack) || actions.isPressed(VrAction::MenuAlternate))
+      return {};
+    bool horizontal = dir[owner] == VrGamepadButton::DpadLeft || dir[owner] == VrGamepadButton::DpadRight;
+    if (delay > 0 || (!horizontal && release)) return {};
+    VrBarterStep step;
+    step.focus = owner ? 14 : 13;
+    if (horizontal)
+      step.tab = dir[owner] == VrGamepadButton::DpadLeft ? 4 : 3;
+    else {
+      step.row = dir[owner];
+      rowDown = true;
+    }
+    delay = fresh ? .36f : horizontal ? .24f : .095f;
+    return step;
+  }
+
+  bool vrRouteMenuX(VrActionState& actions, bool laser, bool& laserHeld) {
+    // A held laser click must not become an offer when barter opens.
+    laserHeld = actions.isPressed(VrAction::MenuAlternate) && (laser || laserHeld);
+    if (!laserHeld)
+      return false;
+    actions.setPressed(VrAction::MenuAlternate, false);
+    if (laser)
+      actions.setPressed(VrAction::MenuLeftTrigger, true);
+    return laser;
+  }
+
+
   VrPadState vrComputePadState(
     const VrActionState&        actions,
           VrInputContext        context,

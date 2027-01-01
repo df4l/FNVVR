@@ -4,6 +4,7 @@
 #include "test.h"
 
 #include "../vr_weapon_aim.h"
+#include "../vr_recoil.h"
 
 using namespace dxvk;
 
@@ -544,4 +545,118 @@ TEST_CASE(quaternions_round_trip_game_rotations) {
         CHECK_NEAR(back.m[i][j], r.m[i][j], 1e-4);
     }
   }
+}
+
+TEST_CASE(recoil_filters_non_guns_and_resets_on_switch) {
+  VrRecoil r;
+  int gun, other;
+  for (int type = 0; type <= 13; ++type) {
+    r.fire(&gun, {type, false, 1, 4, 25, 0, 0, 0, 0}, false);
+    auto pulse = r.step(&gun, 1.f/72);
+    CHECK((pulse.right > 0) == (type >= 3 && type <= 9));
+    CHECK(pulse.left == 0);
+    CHECK(r.step(&other, 1.f/72).right == 0);
+    CHECK(!r.active(&gun));
+  }
+}
+
+TEST_CASE(recoil_bracing_and_weapon_intensity) {
+  VrRecoil a, b, c;
+  VrShotData rifle {5, false, 1, 20, 110, 0, .85f, 1, .2f};
+  VrShotData light {3, false, 1, 3, 10, 0, .1f, 0, .02f};
+  a.fire(&rifle, rifle, false);
+  b.fire(&rifle, rifle, true);
+  c.fire(&light, light, false);
+  auto p = a.step(&rifle, .03f);
+  auto q = b.step(&rifle, .03f);
+  auto s = c.step(&light, .03f);
+  CHECK(p.right > s.right && p.ns > s.ns && p.right <= 1);
+  CHECK(q.left > 0 && q.left < q.right && p.left == 0);
+  CHECK(b.pitch.x < a.pitch.x && b.back.x < a.back.x);
+  CHECK(a.step(&rifle, .01f).right == 0);
+}
+
+TEST_CASE(recoil_one_impulse_per_shell) {
+  VrRecoil a,b;
+  VrShotData shell {5, false, 7, 8, 70, 0, 0, .8f, .1f};
+  for (int i=0; i<7; ++i) a.fire(&shell, shell, true);
+  b.fire(&shell, shell, true);
+  a.step(&shell, .025f);
+  b.step(&shell, .025f);
+  CHECK_NEAR(a.pitch.x,b.pitch.x,1e-6f);
+  CHECK_NEAR(a.back.x,b.back.x,1e-6f);
+  a.fire(&shell, shell, true);
+  CHECK(a.step(&shell,.01f).right > 0);
+}
+
+TEST_CASE(recoil_stereo_pose_and_frame_rate_independence) {
+  VrShotData d {5, false, 1, 9, 60, 0, 0, .5f, .2f};
+  VrRecoil a,b;
+  a.fire(&d,d,true);
+  b.fire(&d,d,true);
+  for(int i=0;i<4;i++) a.step(&d,1.f/72);
+  for(int i=0;i<5;i++) b.step(&d,1.f/90);
+  CHECK_NEAR(a.pitch.x,b.pitch.x,1e-6f);
+  auto first = northFacing({});
+  auto second = first;
+  a.apply(first);
+  a.apply(second);
+  CHECK(first.forward.z > 0 && first.position.y < 0);
+  CHECK_NEAR(vrLength(first.forward-second.forward),0.f,1e-6f);
+  CHECK_NEAR(vrDot(first.forward, first.up),0.f,1e-6f);
+  CHECK_NEAR(vrLength(first.right),1.f,1e-6f);
+}
+
+TEST_CASE(recoil_burst_is_bounded_and_settles) {
+  VrRecoil a;
+  VrShotData d {6,true,1,1,180,30,1,1,.4f};
+  for(int i=0;i<360;i++) {
+    if (i%2 == 0) a.fire(&d,d,false);
+    auto p = a.step(&d,1.f/72);
+    CHECK((p.right>0)==(i%2 == 0));
+    CHECK(p.ns <= 22000000);
+    CHECK(a.pitch.x <= .24f && a.back.x <= .065f);
+  }
+  for(int i=0;i<144;i++) a.step(&d,1.f/72);
+  CHECK(!a.active(&d));
+}
+
+TEST_CASE(scoped_travel_preserves_special_and_longer_projectiles) {
+  CHECK_NEAR(vrScopedTravel(4000.f,1,1),300.f*VrGameUnitsPerMetre,1e-4);
+  CHECK(vrScopedTravel(4000.f,1,0)>4000.f);
+  CHECK(vrScopedTravel(0,1,0)==0);
+  CHECK(vrScopedTravel(-1,1,0)==-1);
+  CHECK(vrScopedTravel(40000,1,0)==40000);
+  for(unsigned flag : {2u,4u,1024u}) CHECK(vrScopedTravel(3000,1,flag)==3000);
+  for(unsigned kind : {2u,4u,8u,16u}) CHECK(vrScopedTravel(3000,kind,0)==3000);
+}
+
+TEST_CASE(recoil_gra_rifle_has_visible_first_frame_and_recovery) {
+  VrShotData rifle {5,false,1,20,110,1,1,1,.4f};
+  VrRecoil r;
+  r.fire(&rifle,rifle,true);
+  r.step(&rifle,1.f/72);
+  CHECK(r.pitch.x > 1.f*Pi/180.f);
+  CHECK(r.back.x > .01f);
+  for(int i=1;i<5;i++) r.step(&rifle,1.f/72);
+  CHECK(r.pitch.x > 3.f*Pi/180.f);
+  CHECK(r.back.x > .015f);
+  for(int i=0;i<144;i++) r.step(&rifle,1.f/72);
+  CHECK(!r.active(&rifle));
+}
+
+TEST_CASE(scope_flight_uses_world_origin_and_reticle_axes) {
+  auto pose=northFacing({200,-300,400});
+  checkVector(vrShotInScope(pose,pose.position),0,0,0);
+  auto point=pose.position+VrVector3{1,100,-2}*VrGameUnitsPerMetre;
+  checkVector(vrShotInScope(pose,point),1,-2,100);
+  pose.right={0,0,1};
+  pose.up={-1,0,0};
+  checkVector(vrShotInScope(pose,point),-2,-1,100);
+}
+
+TEST_CASE(scope_flight_handles_pitched_reticle) {
+  VrGameCameraPose pose={{0,.8f,.6f},{0,-.6f,.8f},{1,0,0},{-30,10,50}};
+  auto point=pose.position+pose.forward*(50*VrGameUnitsPerMetre);
+  checkVector(vrShotInScope(pose,point),0,0,50);
 }

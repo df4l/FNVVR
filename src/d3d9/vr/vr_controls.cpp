@@ -161,17 +161,22 @@ namespace dxvk {
     // game as that trigger while the left laser points at the panel; A
     // stays the gamepad's A away from the wheel's options.
     bool menu = m_context == VrInputContext::Menu;
+    bool inventoryMenu = menu && state == VrGameStateKind::Menu && input.hasActions;
+    auto barter = inventoryMenu ? VrMenuCursor::barterOnTop() : nullptr;
+    auto container = inventoryMenu && !barter ? VrMenuCursor::containerOnTop() : nullptr;
+    bool split = barter || container;
+    VrBarterStep step;
+    if (!barter) m_barter = {};
+    if (!container) m_container = {};
+    if (split) {
+      panel = nullptr;
+      step = (barter ? m_barter : m_container).update(actions, dt);
+    }
     bool leftTrigger  = actions.isPressed(VrAction::MenuLeftTrigger);
     bool rightTrigger = actions.isPressed(VrAction::MenuRightTrigger);
-    bool xClicks = menu && (m_dialogueShown || m_companionWheelShown)
-      && actions.isPressed(VrAction::MenuAlternate);
-    bool aClicks = menu && m_companionWheelShown
+    bool xClicks = vrRouteMenuX(actions, menu && !split && (m_dialogueShown || m_companionWheelShown), m_laserXHeld);
+    bool aClicks = menu && !split && m_companionWheelShown
       && actions.isPressed(VrAction::MenuSelect);
-
-    if (xClicks) {
-      actions.setPressed(VrAction::MenuAlternate,   false);
-      actions.setPressed(VrAction::MenuLeftTrigger, true);
-    }
 
     if (aClicks) {
       actions.setPressed(VrAction::MenuSelect,       false);
@@ -188,7 +193,7 @@ namespace dxvk {
     if (minigame && m_minigamePad.noRightHandTrigger)
       actions.setPressed(VrAction::MenuRightTrigger, false);
 
-    bool padUsed = std::max(std::abs(actions.move.x), std::abs(actions.move.y)) >= NavigateThreshold;
+    bool padUsed = split || std::max(std::abs(actions.move.x), std::abs(actions.move.y)) >= NavigateThreshold;
 
     for (VrAction action : MenuButtons)
       padUsed |= actions.isPressed(action);
@@ -196,7 +201,7 @@ namespace dxvk {
     // A mini-game's own controls are buttons of the gamepad
     padUsed |= minigame && m_minigamePad.buttons;
 
-    const VrPanelPlacement* surface = m_context == VrInputContext::Menu ? m_pointerSurface : nullptr;
+    const VrPanelPlacement* surface = !split && m_context == VrInputContext::Menu ? m_pointerSurface : nullptr;
 
     // Away from the game's buttons the triggers are the gamepad's, which
     // some menus bind to buttons of their own (the slot machine's bets)
@@ -205,13 +210,13 @@ namespace dxvk {
     if (minigame && m_minigamePad.decidesTarget)
       overTarget = !panel || m_minigamePad.overTarget;
 
-    VrPointerState pointer = updatePointer(input, actions, panel, surface, padUsed, overTarget, dt);
+    VrPointerState pointer = updatePointer(input, actions, panel, surface, padUsed, overTarget, dt, menu && m_dialogueShown);
     m_pointerSurfaceState = pointer.surface;
 
     // The right index finger is the mouse on the Pip-Boy's screen, where no
     // laser drives the cursor
     VrPipBoyTouchInput touch;
-    touch.point   = menu && m_hasTouchPoint && !pointer.cursorActive ? &m_touchPoint : nullptr;
+    touch.point   = menu && !split && m_hasTouchPoint && !pointer.cursorActive ? &m_touchPoint : nullptr;
     touch.padUsed = padUsed;
     touch.dt      = dt;
     m_touchState  = m_pipBoyTouch.update(touch);
@@ -240,6 +245,10 @@ namespace dxvk {
 
     VrMenuNavigation navigation = m_hotKeyWheelShown ? VrMenuNavigation::HotKeyWheel : VrMenuNavigation::List;
     VrPadState pad = vrComputePadState(actions, m_context, gameBindings(), navigation);
+
+    if (step.focus && ((barter && VrMenuCursor::focusBarter(barter, step.focus, step.tab))
+        || (container && VrMenuCursor::focusContainer(container, step.focus, step.tab))))
+      pad.buttons |= step.row;
 
     if (minigame)
       vrApplyMinigamePad(pad, m_minigamePad);
@@ -298,8 +307,14 @@ namespace dxvk {
     const VrPanelPlacement*     surface,
           bool                  padUsed,
           bool                  overTarget,
-          float                 dt) {
+          float                 dt,
+          bool                  dialogue) {
     VrPointerInput pointerInput;
+    pointerInput.dialogue = dialogue;
+    // The old mouse hover describes the previous hand. Only 3D minigames
+    // with an explicit target test can reserve a trigger over empty space.
+    pointerInput.panelClicks = panel && (!m_minigamePad.active || overTarget || panel==m_terminalPanel);
+    if (panel) pointerInput.menuToken = panel==m_terminalPanel ? ~0u : VrMenuCursor::menuToken();
     pointerInput.controllers = input.controllers;
     pointerInput.dt          = dt;
     pointerInput.panel       = panel;

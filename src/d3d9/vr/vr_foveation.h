@@ -77,6 +77,11 @@ namespace dxvk {
      */
     void beginWorld(uint32_t eye);
 
+    // Full-rate depth filters must not mix a coarse fragment's visibility
+    // with an adjacent pixel's depth. Leave the sampling query running.
+    void suspendRates();
+    void resumeRates(uint32_t eye);
+
     /**
      * \brief Ends the world's passes: every pixel is shaded again
      */

@@ -62,6 +62,10 @@ namespace dxvk {
     if (m_pressTime <= 0.0f)
       m_view.pressedKey = -1;
 
+    m_view.otherKey=-1;
+    for (unsigned i=0;i<VrHandCount;++i)
+      if (pointer.panelHits[i].hit && !pointer.beams[i].active)
+        m_view.otherKey=VrFieldKeyboard::findKey(pointer.panelHits[i].uv);
     m_view.hoveredKey  = hovered;
     m_view.cursorShown = std::fmod(m_blinkTime, 2.0f * BlinkTime) < BlinkTime;
     VrGameTextEdit::read(m_view.title, m_view.text);

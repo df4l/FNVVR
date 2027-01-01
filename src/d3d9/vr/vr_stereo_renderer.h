@@ -42,6 +42,7 @@
 #include "vr_minigames.h"
 #include "vr_manual_reload.h"
 #include "vr_foveation.h"
+#include "vr_hbao.h"
 #include "vr_frame_submitter.h"
 #include "vr_occlusion_culling.h"
 #include "vr_part_highlight.h"
@@ -366,6 +367,8 @@ namespace dxvk {
      *
      * See VrPerformanceMode: the world's decals are hidden while it is on.
      */
+    void setGraphics(const VrGraphics& graphics) { m_pendingGraphics=graphics; }
+
     void setPerformanceMode(bool enabled) {
       m_performanceMode.setEnabled(enabled);
     }
@@ -395,6 +398,10 @@ namespace dxvk {
     bool               m_showPreview;
     VrPanelConfig      m_panelConfig;
 
+    VrSceneScale m_sceneScale;
+    VrGraphics m_graphics, m_pendingGraphics;
+    VrExtent m_outputSize={};
+    unsigned m_outputStep=4;
     Com<IDirect3DTexture9> m_eyeTextures[VrEyeCount];
     std::unique_ptr<VrPreviewWindow> m_preview;
 
@@ -604,6 +611,7 @@ namespace dxvk {
     // misses frames
     std::unique_ptr<VrManualReload> m_manualReload;
     high_resolution_clock::time_point m_manualReloadTime;
+    bool m_reloadOwnsGrip = false;
 
     // What a grabbed living actor does, used by m_physicsGrab
     std::unique_ptr<VrNpcReaction> m_npcReaction;
@@ -642,6 +650,7 @@ namespace dxvk {
     // Counts the waits for the runtime: the frame the next cycle belongs to
     uint64_t m_frameId = 0;
     double   m_spikeLogPeriodMs = 0.0;
+    std::unique_ptr<VrWorldAo> m_worldAo;
     std::unique_ptr<VrRenderPasses> m_renderPasses;
 
     // The world passes after the left eye's (right eye, scope lens) do not
@@ -860,8 +869,6 @@ namespace dxvk {
     VrGameCameraPose handInGame(const VrControllerState& controller) const;
 
     bool cullingView(VrGameCameraPose& pose, VrGameFrustum& frustum);
-
-    bool sharedPassView(VrGameCameraPose& pose, VrGameFrustum& frustum);
 
     void updatePipBoyGaze(
       const VrInputState&         input,

@@ -481,3 +481,134 @@ TEST_CASE(screen_housing_goes_past_the_picture) {
   // Soft outer edge
   CHECK_NEAR(float(mesh[mesh.size() - 1].transmitted >> 24), 0.0f, 1.0f);
 }
+
+
+TEST_CASE(scope_depth_clears_convex_glass_but_keeps_foreground_occlusion) {
+  for (bool reversed : {false, true}) {
+    for (float side : {-1.0f, 1.0f}) {
+      auto lens = northLens();
+      lens.halfWidth = lens.halfHeight = 1.316f;
+      auto eye = eyeAt({0.4f * side, -9.0f, 0.0f});
+      VrScopeLensMesh mesh;
+      CHECK(vrComputeScopeLensMesh(lens, eye, mesh));
+      auto original = vrComputeEyeProjection({-1.f + side*.1f, 1.f + side*.1f, .9f, -.8f}, 2.f, 1000.f);
+      if (reversed) {
+        original[10] = 1.f - original[10];
+        original[14] = -original[14];
+      }
+      auto fixed = original;
+      vrClearScopeGlass(lens, eye, mesh, fixed);
+      // The x, y and w rows and hence the projected reticle are identical.
+      for (unsigned i = 0; i < 16; ++i)
+        if (i != 14) CHECK(fixed[i] == original[i]);
+
+      const float z = mesh[0].z;
+      auto passes = [&](float offset, float obstruction) {
+        float fragment = original[10] + offset / z;
+        float depth = original[10] + original[14] / obstruction;
+        return reversed ? fragment >= depth : fragment <= depth;
+      };
+      CHECK(!passes(original[14], z - 0.45f));
+      CHECK(passes(fixed[14], z - 0.45f));
+      CHECK(!passes(fixed[14], z - 1.f));
+    }
+  }
+}
+
+
+TEST_CASE(scope_depth_respects_near_plane_side_views_and_other_optics) {
+  auto lens = northLens();
+  VrScopeLensMesh mesh;
+  auto original = vrComputeEyeProjection(wideFov(), 2.f, 1000.f);
+  auto fixed = original;
+  auto close = eyeAt({0.f, -2.05f, 0.f});
+  CHECK(vrComputeScopeLensMesh(lens, close, mesh));
+  vrClearScopeGlass(lens, close, mesh, fixed);
+  CHECK(fixed[10] + fixed[14] / mesh[0].z >= 0.f);
+  CHECK(fixed[14] < original[14]);
+
+  fixed = original;
+  auto side = eyeAt({8.f, -9.f, 0.f});
+  CHECK(vrComputeScopeLensMesh(lens, side, mesh));
+  vrClearScopeGlass(lens, side, mesh, fixed);
+  CHECK(fixed == original);
+  auto eye = eyeAt({0.f, -9.f, 0.f});
+  for (auto kind : {VrOpticKind::Screen, VrOpticKind::Binoculars}) {
+    lens.kind = kind;
+    CHECK(vrComputeScopeLensMesh(lens, eye, mesh));
+    vrClearScopeGlass(lens, eye, mesh, fixed);
+    CHECK(fixed == original);
+  }
+}
+
+
+TEST_CASE(tilted_scope_preserves_depth_of_nearer_objects_across_aperture) {
+  auto lens = northLens();
+  auto eye = eyeAt({0.f, -9.f, 0.f});
+  eye.forward = {0.6f, 0.8f, 0.f};
+  eye.right = {0.8f, -0.6f, 0.f};
+  VrScopeLensMesh mesh;
+  CHECK(vrComputeScopeLensMesh(lens, eye, mesh));
+  auto original = vrComputeEyeProjection(wideFov(), 2.f, 1000.f);
+  auto fixed = original;
+  vrClearScopeGlass(lens, eye, mesh, fixed);
+  for (const auto& vertex : mesh) {
+    float shift = vertex.z * (1.f - original[14] / fixed[14]);
+    CHECK(shift > 0.f && shift <= 0.7001f);
+  }
+}
+
+
+TEST_CASE(scope_scaled_sheared_node_keeps_centre_on_forward_ray) {
+  VrScopeLens lens = northLens();
+  lens.eyepiece.forward = { 0.6f, 0.8f, 0.0f };
+  lens.eyepiece.up = { 0.02f, -0.01f, 0.996f };
+  lens.eyepiece.right = { 0.79f, -0.62f, 0.01f };
+  CHECK(vrAlignScopeAxes(lens.eyepiece));
+  auto camera = vrComputeScopeCamera(lens);
+  CHECK_NEAR(camera.forward.x, 0.6f, Tolerance);
+  CHECK_NEAR(camera.forward.y, 0.8f, Tolerance);
+  CHECK_NEAR(vrDot(camera.forward, camera.right), 0.f, Tolerance);
+  CHECK_NEAR(vrDot(camera.forward, camera.up), 0.f, Tolerance);
+  CHECK_NEAR(vrLength(camera.up), 1.f, Tolerance);
+  lens.eyepiece.up = camera.forward;
+  CHECK(!vrAlignScopeAxes(lens.eyepiece));
+}
+
+
+TEST_CASE(scope_shot_requires_visible_reticle_not_just_a_sliver_of_image) {
+  VrScopeLens lens = northLens();
+  CHECK(vrScopeCentreVisible(lens, eyeAt({1, -10, 0})));
+  CHECK(!vrScopeCentreVisible(lens, eyeAt({1.8f, -10, 1.8f})));
+  CHECK(!vrScopeCentreVisible(lens, eyeAt({0, 10, 0})));
+  lens.rectangular = true;
+  CHECK(vrScopeCentreVisible(lens, eyeAt({1.8f, -10, 1.8f})));
+  lens.kind = VrOpticKind::Screen;
+  CHECK(!vrScopeCentreVisible(lens, eyeAt({0, -10, 0})));
+  lens.kind = VrOpticKind::Binoculars;
+  CHECK(!vrScopeCentreVisible(lens, eyeAt({0, -10, 0})));
+}
+
+
+TEST_CASE(scope_shot_survives_animation_but_not_weapon_change_or_reset) {
+  int rifle = 0, pistol = 1;
+  auto camera = vrComputeScopeCamera(northLens());
+  VrScopeShot shot { &rifle, camera.forward };
+  camera.forward = { -0.02f, 0.999f, 0.01f };
+  CHECK(shot.matches(&rifle));
+  CHECK_NEAR(shot.forward.x, 0.f, Tolerance);
+  CHECK_NEAR(shot.forward.z, 0.f, Tolerance);
+  CHECK(!shot.matches(&pistol));
+  shot = {};
+  CHECK(!shot.matches(&rifle));
+  CHECK(!shot.matches(nullptr));
+}
+
+TEST_CASE(scope_launch_uses_rendered_muzzle_and_rejects_stale_poses) {
+  int weapon;
+  auto camera=vrComputeScopeCamera(northLens());
+  VrScopeShot shot { &weapon, camera.forward, camera.position };
+  CHECK(shot.closeTo(camera.position + camera.right*2.f));
+  CHECK(!shot.closeTo(camera.position + camera.right*30.f));
+  CHECK(!shot.closeTo({NAN,0,0}));
+}

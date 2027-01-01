@@ -2,16 +2,7 @@
 
 namespace dxvk {
 
-  bool vrNpcHotTempered(const VrNpcTemper& temper) {
-    return !temper.teammate && !temper.inCombat
-        && temper.aggression >= VrNpcAggressive && temper.confidence >= VrNpcFoolhardy;
-  }
-
-
   VrNpcGrabResponse vrNpcGrabResponse(const VrNpcTemper& temper) {
-    if (vrNpcHotTempered(temper) && !temper.voicedLine && !temper.idolized)
-      return VrNpcGrabResponse::Attack;
-
     if (temper.canComment && !temper.complaining && !temper.coolingDown)
       return VrNpcGrabResponse::Complain;
 

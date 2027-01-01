@@ -1,0 +1,153 @@
+name: FNVVR Win32
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  openxr:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: KhronosGroup/OpenXR-SDK
+          ref: 57af7fc61f9f2d492580cb28aab6d0ea59d8d417
+          path: xr-sdk
+          persist-credentials: false
+      - name: Stage Khronos OpenXR loader for the 32-bit game
+        shell: pwsh
+        run: |
+          cmake -S xr-sdk -B xr-build -A Win32 -DDYNAMIC_LOADER=ON -DBUILD_TESTS=OFF -DBUILD_API_LAYERS=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build xr-build --config Release --target openxr_loader
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $loader = Get-ChildItem xr-build -Recurse -Filter openxr_loader.dll | Select-Object -First 1
+          if (!$loader) { throw "Missing OpenXR loader" }
+          New-Item -ItemType Directory -Force loader/fnvvr
+          Copy-Item $loader.FullName loader/fnvvr/openxr_loader.dll
+          Copy-Item include/openxr/LICENSE loader/fnvvr/LICENSE-OpenXR.txt
+      - name: Compile VR world AO for Direct3D 9
+        shell: pwsh
+        run: |
+          $bin = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $fxc = Get-ChildItem "$bin\*\x64\fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$fxc) { throw "Windows SDK fxc.exe missing" }
+          $source = "src/d3d9/vr/shaders/vr_hbao.hlsl"
+          foreach ($tier in 'low','medium','high') {
+            $dirs = @{ low=4; medium=6; high=8 }[$tier]
+            & $fxc.FullName /nologo /O3 /T ps_3_0 /E WorldAO /D "DIRECTIONS=$dirs" /Fo "loader/fnvvr/worldao_$tier.cso" $source
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($name in 'filter','composite','scale') {
+            $entry = @{ filter='BilateralPS'; composite='CompositePS'; scale='ScaleScenePS' }[$name]
+            & $fxc.FullName /nologo /O3 /T ps_3_0 /E $entry /Fo "loader/fnvvr/worldao_$name.cso" $source
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenXR-Win32
+          path: loader/
+          if-no-files-found: error
+
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build glslang-tools g++-mingw-w64-i686-posix
+          for tool in gcc g++; do
+            sudo update-alternatives --set i686-w64-mingw32-$tool /usr/bin/i686-w64-mingw32-$tool-posix
+          done
+      - name: Compile x86 Release
+        run: |
+          meson setup --cross-file build-win32.txt --buildtype release build.32
+          ninja -C build.32 -j 3
+      - name: Package OpenXR with optional OpenVR
+        run: |
+          mkdir -p dist/fnvvr
+          cp build.32/src/d3d9/d3d9.dll dxvk.conf dist/
+          cp src/d3d9/vr/openvr/*.json src/d3d9/vr/texts/*.txt dist/fnvvr/
+          printf '\nd3d9.vrBackend = openxr\nd3d9.hideNvidiaGpu = False\n' >> dist/dxvk.conf
+          base=https://raw.githubusercontent.com/ValveSoftware/openvr/v2.5.1
+          curl -fsSL --retry 3 "$base/bin/win32/openvr_api.dll" -o dist/openvr_api.dll
+          curl -fsSL --retry 3 "$base/LICENSE" -o dist/fnvvr/LICENSE-OpenVR.txt
+          for dll in dist/*.dll; do
+            file "$dll" | grep 'PE32 .*Intel 80386'
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FNVVR-Core
+          path: dist/
+          if-no-files-found: error
+      - name: Run VR unit tests
+        run: meson test -C build.32 --print-errorlogs
+
+  package:
+    needs: [release, openxr]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FNVVR-Core
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenXR-Win32
+          path: dist
+      - name: Verify Win32 package
+        run: |
+          cd dist
+          test ! -e Data
+          for name in low medium high filter composite scale; do
+            test -s "fnvvr/worldao_$name.cso"
+          done
+          file fnvvr/openxr_loader.dll | grep 'PE32 .*Intel 80386'
+          objdump -p fnvvr/openxr_loader.dll > "$RUNNER_TEMP/xr-exports.txt"
+          grep -w xrGetInstanceProcAddr "$RUNNER_TEMP/xr-exports.txt"
+          grep -Fx 'd3d9.vrBackend = openxr' dxvk.conf
+          test -s d3d9.dll
+          test "$(find . -iname d3d9.dll | wc -l)" = 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FNVVR-Win32-Release
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[publish fnvvr]')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: FNVVR-Win32-Release
+          path: dist
+      - name: Publish verified OpenXR package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp RELEASE_NOTES_RU.md dist/
+          cp LICENSE dist/LICENSE-FNVVR.txt
+          (cd dist && zip -qr ../FNVVR-OpenXR-Win32.zip .)
+          gh release create fnvvr-vr-1.0.14 --target "$GITHUB_SHA" \
+            --title "FNVVR 1.0.14 — плавность в VR, освещение и стрельба" \
+            --notes-file RELEASE_NOTES_RU.md \
+            FNVVR-OpenXR-Win32.zip

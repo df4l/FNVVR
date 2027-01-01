@@ -227,7 +227,7 @@ namespace dxvk {
 
       bool held = (key.kind == VrTerminalKeyKind::Shift && view.shift)
                || (key.kind == VrTerminalKeyKind::CapsLock && view.capsLock);
-      bool hovered = int32_t(i) == view.hoveredKey;
+      bool hovered = int32_t(i) == view.hoveredKey || int32_t(i) == view.otherKey;
       bool pressed = int32_t(i) == view.pressedKey;
 
       float fill = pressed ? PressedFill : held ? HeldFill : hovered ? HoverFill : 0.0f;

@@ -22,6 +22,7 @@ namespace dxvk {
      * alone if it differs, so another executable version is not touched.
      */
     static void apply();
+    static void actorShadows(int count);
 
     /**
      * \brief Keeps the game running while its window is not active

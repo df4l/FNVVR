@@ -26,7 +26,15 @@ namespace dxvk {
       float       floatValue;
     };
 
+    // Recover disabled actor shadows from old VR presets. Keep positive
+    // launcher budgets and leave resolution and filtering untouched.
+    constexpr ForcedSetting ActorBudgets[] = {
+      { VrGame::SettingActorShadowCountInt, "iActorShadowCountInt:Display", SettingType::Int, 2, 0.0f },
+      { VrGame::SettingActorShadowCountExt, "iActorShadowCountExt:Display", SettingType::Int, 2, 0.0f },
+    };
+
     constexpr ForcedSetting Values[] = {
+      { VrGame::SettingDrawShadows, "bDrawShadows:Display", SettingType::Bool, 1, 0.0f },
       { VrGame::SettingForceHighDetailReflections, "bForceHighDetailReflections:Water",                SettingType::Bool,  0,     0.0f   },
       { VrGame::SettingMultiThreadAudio,           "bMultiThreadAudio:Audio",                          SettingType::Bool,  1,     0.0f   },
       { VrGame::SettingUseAudioDebugInformation,   "bUseAudioDebugInformation:Audio",                  SettingType::Bool,  0,     0.0f   },
@@ -39,9 +47,6 @@ namespace dxvk {
       { VrGame::SettingDoHighDynamicRange,         "bDoHighDynamicRange:BlurShaderHDR",                SettingType::Bool,  1,     0.0f   },
       { VrGame::SettingUseBlurShader,              "bUseBlurShader:BlurShader",                        SettingType::Bool,  0,     0.0f   },
       { VrGame::SettingLightEffectFadeDuration,    "fLightEffectFadeDuration:Pipboy",                  SettingType::Float, 0,     400.0f },
-      { VrGame::SettingDrawShadows,                "bDrawShadows:Display",                             SettingType::Bool,  0,     0.0f   },
-      { VrGame::SettingActorShadowCountInt,        "iActorShadowCountInt:Display",                     SettingType::Int,   0,     0.0f   },
-      { VrGame::SettingActorShadowCountExt,        "iActorShadowCountExt:Display",                     SettingType::Int,   0,     0.0f   },
     };
 
 
@@ -104,8 +109,34 @@ namespace dxvk {
   }
 
 
+  void VrGameSettings::actorShadows(int count) {
+    // Capture after the normal startup fixes. Default restores the two
+    // budgets independently, including any differing interior/exterior values.
+    static int previous=-1;
+    if (count==previous || !hasName(Values[0]) ||
+        !hasName(ActorBudgets[0]) || !hasName(ActorBudgets[1])) return;
+    auto enabled=Values[0];
+    static const int original=*reinterpret_cast<const uint8_t*>(VrGame::SettingDrawShadows+VrGame::SettingValue);
+    static const int originalCounts[]={
+      *reinterpret_cast<const int32_t*>(VrGame::SettingActorShadowCountInt+VrGame::SettingValue),
+      *reinterpret_cast<const int32_t*>(VrGame::SettingActorShadowCountExt+VrGame::SettingValue)};
+    for (unsigned i=0;i<2;++i) {
+      auto budget=ActorBudgets[i];
+      budget.intValue=count<0 ? originalCounts[i] : count;
+      write(budget);
+    }
+    enabled.intValue=count<0 ? original : int(count>0);
+    write(enabled);
+    previous=count;
+  }
+
   void VrGameSettings::apply() {
     bool exitFixed = fixAudioThreadExit();
+
+    for (const auto& budget : ActorBudgets) {
+      if (hasName(budget) && *reinterpret_cast<const int32_t*>(budget.setting + VrGame::SettingValue) <= 0)
+        write(budget);
+    }
 
     for (const auto& value : Values) {
       if (value.setting == VrGame::SettingMultiThreadAudio && !exitFixed) {

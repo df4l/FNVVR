@@ -71,6 +71,19 @@ namespace dxvk {
   }
 
 
+  bool VrOcclusionView::depthProjection(bool reversed, VrDepthProjection& result) const {
+    // Invert the eye's off-axis D3D projection and viewport depth mapping.
+    for (float value : proj)
+      if (!std::isfinite(value)) return false;
+    if (!(proj[0] > 0 && proj[5] > 0 && proj[11] == 1 && proj[15] == 0))
+      return false;
+    float range = maxZ - minZ;
+    result = { (-1.f-proj[8])/proj[0], (1.f-proj[9])/proj[5],
+               2.f/proj[0], -2.f/proj[5], minZ + range*proj[10], range*proj[14] };
+    return reversed ? result.scale > 0 : result.scale < 0;
+  }
+
+
   bool vrDepthGrowsWithDistance(const VrOcclusionView& view) {
     // _43 is -nf/(f-n) for the standard range, nf/(f-n) when reversed
     return view.proj[14] < 0.0f;

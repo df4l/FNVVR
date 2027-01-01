@@ -122,36 +122,46 @@ TEST_CASE(player_brake_holds_then_fades) {
 }
 
 
-TEST_CASE(anger_grows_from_complaint_to_assault) {
+TEST_CASE(a_long_hold_can_prompt_speech_without_anger) {
   VrNpcAnger anger;
 
   CHECK(anger.update(true, false, 0.4f) == VrNpcAngerAction::None);
   CHECK(anger.update(true, false, 0.2f) == VrNpcAngerAction::Complain);
   CHECK(anger.update(true, false, 8.0f) == VrNpcAngerAction::Complain);
 
-  // Once
-  CHECK(anger.update(true, false, 1.0f) == VrNpcAngerAction::Assault);
-  CHECK(anger.update(true, false, 1.0f) == VrNpcAngerAction::Complain);
+  for (int i = 0; i < 1800; ++i)
+    CHECK(anger.update(true, false, Step) != VrNpcAngerAction::Assault);
+
+  CHECK(anger.update(false, false, Step) == VrNpcAngerAction::None);
+  CHECK(anger.anger() == 0.0f);
+  CHECK(anger.update(true, false, Step) == VrNpcAngerAction::None);
 }
 
 
-TEST_CASE(knocking_down_is_an_assault_at_once) {
+TEST_CASE(only_separate_shoves_contribute_to_assault) {
   VrNpcAnger anger;
-  anger.add(VrNpcKnockDownAnger);
+  for (int i = 0; i < 3; ++i) {
+    anger.add(VrNpcShoveAnger);
+    CHECK(anger.update(false, false, Step) == VrNpcAngerAction::None);
+    CHECK(anger.update(true, false, 5.0f) == VrNpcAngerAction::Complain);
+  }
+  anger.add(VrNpcShoveAnger);
   CHECK(anger.update(false, false, Step) == VrNpcAngerAction::Assault);
+  CHECK(anger.update(false, false, Step) == VrNpcAngerAction::None);
 }
 
 
 TEST_CASE(anger_fades_when_left_alone) {
   VrNpcAnger anger;
-  anger.update(true, false, 3.0f);
+  anger.add(VrNpcShoveAnger);
+  anger.update(false, false, Step);
 
   // Not at first
   anger.update(false, false, 9.0f);
-  CHECK(near(anger.anger(), 3.0f));
+  CHECK(near(anger.anger(), VrNpcShoveAnger));
 
   anger.update(false, false, 1.0f);
-  CHECK(near(anger.anger(), 2.0f));
+  CHECK(near(anger.anger(), VrNpcShoveAnger - 1.0f));
 
   anger.update(false, false, 5.0f);
   CHECK(anger.anger() == 0.0f);
@@ -160,7 +170,7 @@ TEST_CASE(anger_fades_when_left_alone) {
 
 TEST_CASE(a_fight_settles_the_anger) {
   VrNpcAnger anger;
-  anger.add(VrNpcKnockDownAnger);
+  anger.add(VrNpcShoveAnger);
 
   CHECK(anger.update(false, true, Step) == VrNpcAngerAction::None);
   CHECK(anger.update(true, true, Step) == VrNpcAngerAction::None);

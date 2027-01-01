@@ -1,6 +1,8 @@
 #pragma once
 
 #include "d3d9_resource.h"
+#include <atomic>
+#include <cstring>
 
 #include "d3d9_common_buffer.h"
 
@@ -10,6 +12,12 @@ namespace dxvk {
   class D3D9Buffer : public D3D9Resource<Type...> {
 
   public:
+
+    static bool matchesImplementation(uintptr_t object) {
+      uintptr_t table=0;
+      std::memcpy(&table,reinterpret_cast<const void*>(object),sizeof(table));
+      return table && table==s_table.load(std::memory_order_relaxed);
+    }
 
     D3D9Buffer(
             D3D9DeviceEx*      pDevice,
@@ -46,6 +54,12 @@ namespace dxvk {
 
   protected:
 
+    inline static std::atomic<uintptr_t> s_table{0};
+    void rememberImplementation() {
+      uintptr_t table=0;
+      std::memcpy(&table,static_cast<const void*>(this),sizeof(table));
+      s_table.store(table,std::memory_order_relaxed);
+    }
     D3D9CommonBuffer m_buffer;
 
   };

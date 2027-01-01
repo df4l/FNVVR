@@ -74,6 +74,8 @@ namespace dxvk {
     VrSessionState sessionState() const override;
 
     VrExtent recommendedEyeExtent() const override;
+    VrExtent maxEyeExtent() const override { return m_maxEye; }
+    bool resizeEyeTargets(VrExtent extent) override;
 
     VrFrameTiming waitFrame() override;
 
@@ -303,6 +305,7 @@ namespace dxvk {
     XrSpace                           m_space          = XR_NULL_HANDLE;
     XrSpace                           m_viewSpace      = XR_NULL_HANDLE;
     std::vector<int64_t>              m_swapchainFormats;
+    VrExtent m_maxEye = {};
     VrExtent                          m_recommended;
 
     XrSessionState                    m_xrState        = XR_SESSION_STATE_UNKNOWN;
@@ -344,6 +347,12 @@ namespace dxvk {
     mutable dxvk::mutex               m_failureMutex;
     mutable VrXrFailureLog            m_failures;
 
+    VrFramePacing                     m_pacing;
+    double                            m_previousEnd = 0;
+    double                            m_previousWake = 0;
+    int64_t                           m_previousTarget = 0;
+    int64_t                           m_waitTarget = 0;
+    int64_t                           m_waitPeriod = 0;
     FrameClock                        m_frameClock;
     VrFrameStats                      m_stats          = VrFrameStats(1, 0.0);
     bool                              m_statsRunning   = false;

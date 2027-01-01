@@ -849,12 +849,8 @@ namespace dxvk {
 
       bool knocked = knockDown(letGo.actor, velocity);
 
-      if (knocked) {
+      if (knocked)
         m_shoveCooldown = VrNpcShoveCooldown;
-
-        if (Handled* handled = handledEntry(letGo.actor))
-          handled->anger.add(VrNpcKnockDownAnger);
-      }
 
       if (m_loggedManhandling < MaxLoggedManhandling) {
         Logger::info(str::format("VR: A hand at ", vrLength(velocity) / VrGameUnitsPerMetre, " m/s", both ? ", both hands," : "",

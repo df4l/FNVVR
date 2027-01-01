@@ -41,6 +41,9 @@ namespace dxvk {
 
   public:
 
+    static bool readView(IDirect3DDevice9* device, void* renderer, void* camera, VrOcclusionView& view);
+    static void afterOpaque(void* camera);
+
     static constexpr uint32_t EyeCount = 2;
 
     ~VrOcclusionCulling();
@@ -200,8 +203,6 @@ namespace dxvk {
 
     void testCandidates(void* camera);
 
-    bool readView(void* renderer, void* camera, VrOcclusionView& view) const;
-
     bool collect(void* node, Kind hint);
 
     bool collectMultiBound(void* node, void* culler);
@@ -221,8 +222,6 @@ namespace dxvk {
     void logStats();
 
     static void __cdecl accumulateHook(void* camera, void* scene, void* culler);
-
-    static void __cdecl opaqueHook(void* camera, void* accumulator, uint32_t flag);
 
     static void __fastcall fadeOnVisibleHook(void* node, void* unused, void* culler);
 

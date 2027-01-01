@@ -25,8 +25,10 @@ namespace dxvk {
     std::string title;
     std::string text;
 
+    int32_t otherKey = -1;
+
     bool operator == (const VrFieldKeyboardView& other) const {
-      return hoveredKey == other.hoveredKey && pressedKey == other.pressedKey
+      return otherKey == other.otherKey && hoveredKey == other.hoveredKey && pressedKey == other.pressedKey
           && shift == other.shift && capsLock == other.capsLock
           && cursorShown == other.cursorShown && title == other.title && text == other.text;
     }

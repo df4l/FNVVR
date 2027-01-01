@@ -279,6 +279,32 @@ namespace dxvk {
   }
 
 
+  bool vrAlignScopeAxes(VrGameCameraPose& pose) {
+    // Animated nodes can contain scale and shear. The ray through UV (.5,.5)
+    // must be perpendicular to both axes used to project the reticle.
+    VrVector3 right = cross(pose.forward, pose.up);
+    float f = vrLength(pose.forward);
+    float r = vrLength(right);
+    if (!(f > 1e-5f && r > 1e-5f && std::isfinite(f) && std::isfinite(r)))
+      return false;
+    pose.forward = pose.forward * (1.0f / f);
+    pose.right = right * (1.0f / r);
+    pose.up = cross(pose.right, pose.forward);
+    return true;
+  }
+
+
+  bool vrScopeCentreVisible(const VrScopeLens& lens, const VrGameCameraPose& eye) {
+    if (lens.kind != VrOpticKind::Scope || !(lens.halfWidth > 0 && lens.halfHeight > 0))
+      return false;
+    VrVector3 delta = lens.eyepiece.position - eye.position;
+    float x = vrDot(delta, lens.eyepiece.right) / lens.halfWidth;
+    float y = vrDot(delta, lens.eyepiece.up) / lens.halfHeight;
+    return vrDot(delta, lens.eyepiece.forward) > 0.01f
+        && (lens.rectangular ? std::abs(x) <= 1 && std::abs(y) <= 1 : x*x + y*y <= 1);
+  }
+
+
   VrGameCameraPose vrComputeScopeCamera(const VrScopeLens& lens) {
     VrGameCameraPose camera = lens.eyepiece;
     camera.position = lens.objective;
@@ -531,6 +557,48 @@ namespace dxvk {
     bounds.bottom = std::min(box.bottom + Margin, 1.0f);
 
     return bounds.left < bounds.right && bounds.top < bounds.bottom;
+  }
+
+
+  void vrClearScopeGlass(const VrScopeLens& lens, const VrGameCameraPose& eye,
+                         const VrScopeLensMesh& mesh, std::array<float, 16>& projection) {
+    if (lens.kind != VrOpticKind::Scope)
+      return;
+
+    // A replacement material can turn the convex rear glass into an opaque
+    // depth writer. Keep ordinary depth testing when looking at the housing.
+    const VrVector3 toLens = lens.eyepiece.position - eye.position;
+    const float distance = vrLength(toLens);
+    const float radius = std::min(lens.halfWidth, lens.halfHeight);
+    if (!(distance > 0 && radius > 0))
+      return;
+    const float facing = vrDot(toLens, lens.eyepiece.forward) / distance;
+    const float alignment = smoothstep(0.90f, 0.98f, facing);
+    if (!(alignment > 0))
+      return;
+
+    // z_ndc = P33 + P43 / z. Recover the actual near plane for either
+    // depth convention and keep even the closest edge inside the frustum.
+    const float nearNdc = projection[14] > 0 ? 1.0f : 0.0f;
+    const float divisor = nearNdc - projection[10];
+    if (divisor == 0) return;
+    const float nearZ = projection[14] / divisor;
+    float closest = mesh[0].z, farthest = mesh[0].z;
+    for (uint32_t i = 0; i < VrScopeLensSegments; ++i) {
+      float z = mesh[1 + (VrScopeLensRings - 1) * VrScopeLensSegments + i].z;
+      closest = std::min(closest, z);
+      farthest = std::max(farthest, z);
+    }
+    if (!(nearZ > 0 && closest > nearZ))
+      return;
+
+    // Allow at most one centimetre (about 0.7 game units) of glass.
+    // Scale P43 only, equivalent to testing at z * scale along each
+    // eye ray. No change to clip x, y or w, even for asymmetric eyes.
+    const float clearance = std::min(0.70f, 0.5f * radius) * alignment;
+    const float scale = std::max(1.0f - clearance / farthest, nearZ / closest + 0.0001f);
+    if (scale > 0 && scale < 1)
+      projection[14] /= scale;
   }
 
 
