@@ -20,6 +20,7 @@
 #include "vr_throw.h"
 #include "vr_throw_animation.h"
 #include "vr_weapon_aim.h"
+#include "vr_recoil.h"
 
 namespace dxvk {
 
@@ -266,6 +267,8 @@ namespace dxvk {
      * \returns \c false if the weapon has no scope the mod knows
      */
     bool scopeLens(VrScopeLens& lens) const;
+
+    VrShotPulse shotPulse() const { return m_shotPulse; }
 
     void clearScopeShot() { m_scopeShot = {}; }
     void recordScopeShot(const VrVector3& direction) {
@@ -872,6 +875,9 @@ namespace dxvk {
     // Muzzle relative to the first-person root, its rotation, and the
     // direction the hand pointed, when the weapon was last drawn in the hand
     // The scope in the frame of the hand holding the weapon, see scopeLens
+    VrRecoil         m_recoil;
+    VrShotPulse      m_shotPulse;
+    const void*      m_loggedRecoil = nullptr;
     VrScopeShot      m_scopeShot;
     const uint8_t*   m_scopeForm = nullptr;
     unsigned         m_scopeShotLogs = 0;

@@ -952,6 +952,13 @@ namespace dxvk {
     // Resolve reload contacts before applying support to the weapon pose.
     updateManualReload(input, state, dt);
     updateWeaponHand(input, state, modelCamera, dt);
+    if (m_weaponHand && state == VrGameStateKind::InGame) {
+      const auto pulse = m_weaponHand->shotPulse();
+      if (pulse.right > 0)
+        m_backend.applyHaptic(VrHand::Right, pulse.right, pulse.ns);
+      if (pulse.left > 0 && input.controllers[uint32_t(VrHand::Left)].isActive)
+        m_backend.applyHaptic(VrHand::Left, pulse.left, pulse.ns);
+    }
     updateAmmoChoice(input, state);
     updateMeleeSwing(input, state, dt);
     updatePunches(input, state, dt);

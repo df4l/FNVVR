@@ -3003,6 +3003,14 @@ namespace dxvk {
     constexpr uint32_t  FormFlagDeleted            = 0x20;
     constexpr uint8_t   FormTypeWeapon             = 0x28;
     constexpr uint8_t   FormTypeArmor              = 0x18;
+    // xNVSE GameForms.h, TESObjectWEAP (32-bit), including component vtables.
+    constexpr uintptr_t WeaponBaseWeight           = 0x090;
+    constexpr uintptr_t WeaponBaseDamage           = 0x0A0;
+    constexpr uintptr_t WeaponNumProjectiles       = 0x11E;
+    constexpr uintptr_t WeaponFireRate             = 0x134;
+    constexpr uintptr_t WeaponRumbleLeft           = 0x13C;
+    constexpr uintptr_t WeaponRumbleRight          = 0x140;
+    constexpr uintptr_t WeaponRumbleDuration       = 0x144;
     constexpr uintptr_t WeaponFlags                = 0x100;
     constexpr uint8_t   WeaponFlagNotPlayable      = 0x80;
     /// TESObjectWEAP::IsAutomaticWeapon (0x00524B40) tests this bit of the

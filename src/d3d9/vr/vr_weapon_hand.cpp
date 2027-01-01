@@ -813,6 +813,14 @@ namespace dxvk {
 
     if (otherHand)
       m_otherHand = *otherHand;
+
+    // Integrate once per stereo pair, never in the per-eye placement hooks.
+    m_shotPulse = {};
+    if (m_recoil.owner) {
+      auto actor = hand && mode == VrFirstPersonMode::Hands ? player() : nullptr;
+      auto form = actor && holdsWeapon(actor) ? weaponForm(actor) : nullptr;
+      m_shotPulse = m_recoil.step(form, dt);
+    }
   }
 
 
@@ -944,6 +952,34 @@ namespace dxvk {
 
     if (g_weaponHand)
       g_weaponHand->m_handAimedShot = false;
+
+    // Only a projectile which the player actually launched causes kick.
+    // Read the equipped form instead of dereferencing a foreign hook argument.
+    if (result && handAimed && !thrown && weapon && g_weaponHand) {
+      auto& hand = *g_weaponHand;
+      auto form = hand.weaponForm(static_cast<const uint8_t*>(shooter));
+      if (form && form == weapon) {
+        VrShotData data {
+          readField<uint8_t>(form, VrGame::WeaponAnimationType),
+          (readField<uint8_t>(form, VrGame::WeaponFlags) & VrGame::WeaponFlagAutomatic) != 0,
+          readField<uint8_t>(form, VrGame::WeaponNumProjectiles),
+          readField<float>(form, VrGame::WeaponBaseWeight),
+          float(readField<uint16_t>(form, VrGame::WeaponBaseDamage)),
+          readField<float>(form, VrGame::WeaponFireRate),
+          readField<float>(form, VrGame::WeaponRumbleLeft),
+          readField<float>(form, VrGame::WeaponRumbleRight),
+          readField<float>(form, VrGame::WeaponRumbleDuration)
+        };
+        hand.m_recoil.fire(form, data, hand.m_twoHanded || hand.m_braced);
+        if (hand.m_loggedRecoil != form && hand.m_recoil.owner == form) {
+          hand.m_loggedRecoil = form;
+          Logger::info(str::format("VR: recoil form=", readField<uint32_t>(form, VrGame::FormId),
+            " type=", unsigned(data.type), " damage=", data.damage, " weight=", data.weight,
+            " pellets=", data.pellets, " haptic=", hand.m_recoil.pulse.right,
+            " duration ms=", hand.m_recoil.pulse.ns / 1000000));
+        }
+      }
+    }
 
     // A missile reads its speed as it moves, a grenade got it while it was
     // created
@@ -1244,6 +1280,8 @@ namespace dxvk {
         m_otherHand.position - m_hand.position);
     }
 
+    if (m_scopeKind == VrOpticKind::Scope && m_recoil.active(m_scopeForm))
+      m_recoil.apply(hand);
     VrGameRotation rotation = vrCameraRotation(hand) * m_scopeRotation;
 
     // The columns of a rotation are the axes: x along the barrel, y up and
@@ -1716,10 +1754,16 @@ namespace dxvk {
     VrVector3 supportInHand = vrTranspose(vrCameraRotation(hand)) * support;
     bool pointedByBothHands = m_twoHanded && grip == GripKind::TwoHanded;
 
-    if (pointedByBothHands) {
+    if (pointedByBothHands)
       hand = vrComputeTwoHandedPose(hand, support, m_otherHand.position - m_hand.position);
-      rig  = vrComputeRigToHand(m_gameCamera, drawnWeapon, hand);
-    }
+
+    // Apply after the support constraint so the second hand cannot cancel
+    // muzzle climb. placeScope records the lens relative to this same pose.
+    bool kicking = m_recoil.active(form);
+    if (kicking)
+      m_recoil.apply(hand);
+    if (pointedByBothHands || kicking)
+      rig = vrComputeRigToHand(m_gameCamera, drawnWeapon, hand);
 
     // The new world transform of the root, brought back to its parent's frame
     VrGameRotation worldRotation = rig.rotate * readRotation(root, VrGame::ObjectWorldRotation);
