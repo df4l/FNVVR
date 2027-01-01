@@ -1,5 +1,6 @@
 #include "test.h"
 #include "../vr_sun_math.h"
+#include "../vr_shadow_material.h"
 
 using namespace dxvk;
 
@@ -86,4 +87,64 @@ TEST_CASE(sun_budget_defers_optional_updates_but_keeps_coverage) {
   CHECK(b.allow(30,4,false));
   b.spent(31,80.);
   CHECK(b.allow(43,0,false));
+}
+
+TEST_CASE(shadow_collectors_reject_cutout_and_vegetation_cards) {
+  for (auto type : {4u,6u,11u,24u}) CHECK(!vrOpaqueCaster(type,0));
+  for (auto type : {0u,1u,8u,10u,12u}) {
+    CHECK(vrOpaqueCaster(type,0));
+    CHECK(!vrOpaqueCaster(type,1));
+    CHECK(!vrOpaqueCaster(type,0x200));
+  }
+}
+
+TEST_CASE(sun_drift_keeps_the_same_basis_and_depth_grid) {
+  VrSunMap a,b;
+  a.setup({},{0,0,1},512,1024);
+  auto light=vrSunBasis(a.light,VrSunMap::unit({.003f,0,1}));
+  b.setup({.25f,.25f,.25f},light,512,1024);
+  for (int i=0;i<3;i++) for (int j=0;j<4;j++)
+    CHECK_NEAR(a.row[i][j],b.row[i][j],1e-7f);
+  CHECK(vrSunBasis(a.light,{1,0,0}).x==1);
+}
+
+TEST_CASE(sun_split_loses_weight_before_coverage_expires) {
+  VrSunMap m;
+  m.setup({},{0,0,1},1000,1024);
+  CHECK(m.weight({80,0,0},m.light)==1);
+  float last=1;
+  for (int i=81;i<=120;++i) {
+    auto w=m.weight({float(i),0,0},m.light);
+    CHECK(w<=last && last-w<.05f);
+    last=w;
+  }
+  CHECK_NEAR(last,0.f,.00001f);
+  CHECK(m.weight({},{1,0,0})==0);
+}
+
+TEST_CASE(sun_receiver_bias_scales_with_texel_and_slope) {
+  for (auto size : {512u,1024u,2048u}) for (auto r : VrSunMap::radii) {
+    VrSunMap m;
+    m.setup({},{0,0,1},960*r,size);
+    auto bias=m.bias();
+    auto depth=m.texel/(2*m.reach);
+    CHECK_NEAR(depth*bias[2],2.f,1e-5f);
+    for (float slope : {0.f,1.f,2.f,5.f}) {
+      float threshold=bias[0]+slope*bias[1];
+      CHECK(threshold>depth*(.5f+.75f*slope));
+      CHECK(threshold<depth*(1.f+slope));
+    }
+  }
+}
+
+TEST_CASE(sun_late_far_rebuild_preserves_local_coverage_only) {
+  VrSunMap m;
+  m.setup({},{0,0,1},1180,512);
+  VrVector3 moved={260,0,0};
+  CHECK(!m.covers(moved,m.light,1180));
+  CHECK(m.partialFar(moved,m.light,1180));
+  CHECK(m.overlaps(moved,0));
+  CHECK(!m.partialFar({400,0,0},m.light,1180));
+  CHECK(!m.partialFar(moved,m.light,2360));
+  CHECK(!m.partialFar(moved,{1,0,0},1180));
 }

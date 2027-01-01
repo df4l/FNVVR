@@ -32,12 +32,15 @@ float3 positionAt(float2 uv) {
 }
 
 // Use the shorter derivative across a silhouette to keep normals on the surface.
-float3 tangentAt(float2 uv, float3 p, float2 delta) {
+float3 tangentAt(float2 uv, float3 p, float2 delta, out float jump) {
     float3 a = positionAt(uv + delta) - p;
     float3 b = p - positionAt(uv - delta);
     // Average similar slopes. At a depth discontinuity use only the
     // shorter side, without toggling sides on nearly equal lengths.
     float aa=dot(a,a), bb=dot(b,b);
+    // Keep the longer side for detecting cutout silhouettes. The normal
+    // alone uses the shorter side and cannot distinguish them from walls.
+    jump=max(abs(a.z),abs(b.z));
     float t=saturate(0.5 + (bb-aa)/max(aa+bb,1e-12));
     return lerp(b,a,t);
 }
@@ -96,17 +99,15 @@ float volumeAO(float3 cell, float3 n) {
     [unroll] for (int i=0; i<DIRECTIONS; ++i) {
         float phi = (i+0.25)*(6.28318530718/DIRECTIONS);
         float3 across = cos(phi)*u + sin(phi)*v;
-        float3 a = cell + n*1.55 + across*1.15;
-        float3 b = cell + n*1.85 + across*2.35;
-        float3 c = cell + n*2.35 + across*3.8;
+        float3 a = cell + n*1.65 + across*1.5;
+        float3 b = cell + n*2.35 + across*2.75;
+        float3 c = cell + n*3.00 + across*4.0;
         float first = tex3Dlod(occupancy,float4(a*eyeCell.w,0)).r;
         float second = tex3Dlod(occupancy,float4(b*eyeCell.w,0)).r;
         float third = tex3Dlod(occupancy,float4(c*eyeCell.w,0)).r;
-        occ += max(first,max(0.80*second,0.55*third));
+        occ += max(first,max(0.7*second,0.42*third));
     }
-    // Lift sparse contacts without driving already dense corners to black.
-    float mean=occ/DIRECTIONS;
-    return mean*(1.60-0.60*mean);
+    return occ / DIRECTIONS;
 }
 
 // Four short taps keep the distant kernel compact even at long draw distances.
@@ -122,7 +123,10 @@ float coarseAO(float3 world, float3 normal) {
     float b = tex3Dlod(coarseField,float4(centre-u,0)).r;
     float c = tex3Dlod(coarseField,float4(centre+v,0)).r;
     float d = tex3Dlod(coarseField,float4(centre-v,0)).r;
-    return (a+b+c+d)*0.28;
+    // A coarse cell can span an entire bush. Only shade receivers
+    // supported by solid geometry, not leaves suspended above the ground.
+    float support=tex3Dlod(coarseField,float4(cell*coarseScale.x,0)).r;
+    return (a+b+c+d)*0.25*smoothstep(0.08,0.44,support);
 }
 
 float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
@@ -142,8 +146,9 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
         return float4(1,stored,0,1);
 
     float2 stride = coarseScale.zw;
-    float3 dx = tangentAt(uv,p,float2(stride.x,0));
-    float3 dy = tangentAt(uv,p,float2(0,stride.y));
+    float2 jumps;
+    float3 dx = tangentAt(uv,p,float2(stride.x,0),jumps.x);
+    float3 dy = tangentAt(uv,p,float2(0,stride.y),jumps.y);
     float3 n = cross(dx,dy);
     float n2 = dot(n,n);
     float footprint = p.z*worldZ.w;
@@ -162,11 +167,14 @@ float4 WorldAO(float2 coord : TEXCOORD0) : COLOR0 {
         float blend = coarseEye.w>0 ? smoothstep(0.65*coarseScale.y,coarseScale.y,distanceToHead) : 0;
         float geom = 0;
         [branch] if (blend<1 && margin>6.0) {
-            geom = volumeAO(cell,wn);
+            float support=tex3Dlod(occupancy,float4(cell*eyeCell.w,0)).r;
+            geom = volumeAO(cell,wn)*smoothstep(0.04,0.30,support);
             if (coarseEye.w==0) geom *= smoothstep(6.0,18.0,margin);
         }
         [branch] if (blend>0) geom = lerp(geom,coarseAO(world,wn),blend);
-        occ = max(occ,geom);
+        // Reject disconnected depth on either axis without extra Z taps.
+        float continuity=1.0-smoothstep(1.0,2.0,max(jumps.x,jumps.y)/limit);
+        occ = max(occ,geom*continuity);
     }
     float fade = saturate((aoFade.y-distanceToHead)/max(aoFade.y-aoFade.x,1e-5));
     float obscurance = min(0.95,min(0.30,0.65*occ) * aoFade.z);
@@ -218,9 +226,9 @@ float4 farY : register(c20);
 float4 farZ : register(c21);
 float4 farBias : register(c22);
 
-float sunPCF(sampler2D mapZ, float4 p, float4 x, float4 y, float4 z, float bias) {
+float sunPCF(sampler2D mapZ, float4 p, float4 x, float4 y, float4 z, float4 bias, float slope) {
     float2 uv = float2(dot(p,x),dot(p,y))*float2(0.5,-0.5)+0.5;
-    float receiver = dot(p,z)-bias;
+    float receiver = dot(p,z)-bias.x-bias.y*slope;
     [branch] if (any(uv<=0) || any(uv>=1) || receiver<=0 || receiver>=1) return 0;
     float2 texel = uv/sunlight.y;
     float2 f = frac(texel);
@@ -231,25 +239,33 @@ float sunPCF(sampler2D mapZ, float4 p, float4 x, float4 y, float4 z, float bias)
     depths.y = tex2Dlod(mapZ,float4(baseUV+stepUV.xy,0,0)).r;
     depths.z = tex2Dlod(mapZ,float4(baseUV+stepUV.yx,0,0)).r;
     depths.w = tex2Dlod(mapZ,float4(baseUV+stepUV.xx,0,0)).r;
-    float4 shadowed = step(depths,receiver.xxxx);
-    return lerp(lerp(shadowed.x,shadowed.y,f.x),lerp(shadowed.z,shadowed.w,f.x),f.y);
+    // A half-texel depth ramp prevents quantisation near the receiver
+    // from repeatedly flipping a sample between lit and shadowed.
+    float4 shadowed = saturate((receiver.xxxx-depths)*bias.z);
+    float shade=lerp(lerp(shadowed.x,shadowed.y,f.x),lerp(shadowed.z,shadowed.w,f.x),f.y);
+    // Only the fallback map during a delayed refresh reaches this border.
+    float2 edge=min(uv,1.0-uv);
+    return shade*saturate((min(edge.x,edge.y)-sunlight.y)*100.0);
 }
 
-float sunVisibility(float2 uv, float depth) {
-    float3 world = toWorld(float3(ray.xy+uv*ray.zw,1)*depth);
+float sunVisibility(float3 world, float3 plane) {
     float dist = length(world+eyeOffset.xyz);
     float t = dist/max(sunFade.y,1.e-5);
     [branch] if (t>=1) return 1;
     float4 p = float4(world,1);
-    float blendA = smoothstep(sunlight.z-.02,sunlight.z,t);
-    float blendB = smoothstep(sunlight.w-.04,sunlight.w,t);
+    // The light basis is common to the cascades within the tracking
+    // tolerance. Bound the slope correction on depth discontinuities.
+    float ndl=abs(dot(plane,normalize(farZ.xyz)));
+    float slope=min(5.0,sqrt(max(0.0,dot(plane,plane)-ndl*ndl))/max(ndl,1e-8));
+    float blendA = 1-nearBias.w*(1-smoothstep(sunlight.z-.03,sunlight.z,t));
+    float blendB = 1-midBias.w*(1-smoothstep(sunlight.w-.06,sunlight.w,t));
     float shade = 0;
     [branch] if (blendA<1)
-        shade = sunPCF(sunNear,p,nearX,nearY,nearZ,nearBias.x);
+        shade = (1-blendA)*sunPCF(sunNear,p,nearX,nearY,nearZ,nearBias,slope);
     [branch] if (blendA>0 && blendB<1)
-        shade = lerp(shade,sunPCF(sunMid,p,midX,midY,midZ,midBias.x),blendA);
-    [branch] if (blendB>0)
-        shade = lerp(shade,sunPCF(sunFar,p,farX,farY,farZ,farBias.x),blendB);
+        shade += blendA*(1-blendB)*sunPCF(sunMid,p,midX,midY,midZ,midBias,slope);
+    [branch] if (blendA*blendB>0)
+        shade += blendA*blendB*sunPCF(sunFar,p,farX,farY,farZ,farBias,slope);
     float fade = saturate((sunFade.y-dist)/max(sunFade.y-sunFade.x,1.e-5));
     return 1-sunlight.x*shade*fade;
 }
@@ -257,9 +273,12 @@ float sunVisibility(float2 uv, float depth) {
 // Reconstruct at eye resolution, rejecting samples across depth discontinuities.
 float4 CompositePS(float2 uv : TEXCOORD0) : COLOR0 {
     float z = depthAt(uv);
+    // Take derivatives in uniform control flow, before the sky/range exit.
+    float3 world = toWorld(float3(ray.xy+uv*ray.zw,1)*z);
+    float3 plane = cross(ddx(world),ddy(world));
     [branch] if (z <= 0 || z >= max(aoFade.z>0 ? aoFade.y : 0, sunlight.x>0 ? sunFade.y : 0) + length(eyeOffset.xyz)) return 1.0;
     float sun = 1;
-    [branch] if (sunlight.x>0) sun = sunVisibility(uv,z);
+    [branch] if (sunlight.x>0) sun = sunVisibility(world,plane);
     [branch] if (aoFade.z==0 || z>=eyeOffset.w) return float4(sun.xxx,1);
     z = min(z,65000.0);
     float2 pos = uv / pixel.zw - 0.5;

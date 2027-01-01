@@ -137,8 +137,7 @@ namespace dxvk {
     auto geom=obj;
     if (!geom || read<uintptr_t>(geom,VrGame::GeometrySkinInstance)) return;
     // Alpha-blended panes and cutouts cannot be treated as solid faces.
-    auto alpha=read<uintptr_t>(geom,VrGame::GeometryAlphaProperty);
-    if (alpha && (read<uint16_t>(alpha,VrGame::AlphaPropertyFlags)&0x201)) return;
+    if (!vrMeshCasts(geom)) return;
     auto data=read<uintptr_t>(geom,VrGame::GeometryModelData);
     if (data) collect(geom,data);
   }

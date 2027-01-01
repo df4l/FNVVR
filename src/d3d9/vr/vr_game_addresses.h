@@ -534,6 +534,8 @@ namespace dxvk {
     // distinguish indexed faces from strips before their tail is read.
     constexpr uintptr_t TriShapeDataVtable     = 0x0109DAC4;
     constexpr uintptr_t TriStripsDataVtable    = 0x0109D8AC;
+    constexpr uintptr_t GeometryShaderProperty = 0xA8;
+    constexpr uintptr_t BsShaderType           = 0x1C;
     constexpr uintptr_t GeometryAlphaProperty  = 0x9C;
     constexpr uintptr_t AlphaPropertyFlags     = 0x18;
     constexpr uintptr_t GeometryTriangleCount  = 0x40;

@@ -13,6 +13,7 @@ namespace dxvk {
       Com<IDirect3DSurface9> depth;
       VrSunMap map;
       unsigned stamp = 0, retry = 0;
+      float weight = 0;
     };
     struct CachedMesh {
       uintptr_t data=0, points=0, indices=0;

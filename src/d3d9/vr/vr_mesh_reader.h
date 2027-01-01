@@ -1,5 +1,6 @@
 #pragma once
 #include "vr_game_nodes.h"
+#include "vr_shadow_material.h"
 #include "vr_game_memory.h"
 #include <array>
 #include <cstring>
@@ -7,6 +8,15 @@
 namespace dxvk {
   template<class T> T vrMeshRead(uintptr_t object, uintptr_t offset) {
     return *reinterpret_cast<const T*>(object+offset);
+  }
+
+  // Both geometry collectors operate on live NiGeometry objects. Read
+  // material state before consulting any cached triangles or voxel stamps.
+  inline bool vrMeshCasts(uintptr_t geom) {
+    auto alpha=vrMeshRead<uintptr_t>(geom,VrGame::GeometryAlphaProperty);
+    auto shader=vrMeshRead<uintptr_t>(geom,VrGame::GeometryShaderProperty);
+    return vrOpaqueCaster(shader ? vrMeshRead<uint32_t>(shader,VrGame::BsShaderType) : 0,
+                          alpha ? vrMeshRead<uint16_t>(alpha,VrGame::AlphaPropertyFlags) : 0);
   }
 
   // Follow the same RTTI chains as the visibility pass. Some derived nodes

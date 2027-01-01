@@ -28,8 +28,7 @@ namespace dxvk {
     if (!vrMeshKind(obj,VrGame::NiGeometryRtti)) return;
     auto geom=obj;
     if (!geom || vrMeshRead<uintptr_t>(geom,VrGame::GeometrySkinInstance)) return;
-    auto alpha=vrMeshRead<uintptr_t>(geom,VrGame::GeometryAlphaProperty);
-    if (alpha && (vrMeshRead<uint16_t>(alpha,VrGame::AlphaPropertyFlags)&0x201)) return;
+    if (!vrMeshCasts(geom)) return;
     m_candidates.push_back({geom,radius});
   }
 
@@ -181,7 +180,7 @@ namespace dxvk {
       return;
     }
     if (root!=m_root || world!=m_world) {
-      for (auto& c:m_maps) c.stamp=0;
+      for (auto& c:m_maps) { c.stamp=c.retry=0; c.weight=0; }
       m_next=0;
       m_build=3;
       m_budget={};
@@ -218,7 +217,7 @@ namespace dxvk {
       };
       if (m_build==3) {
         m_build=i;
-        m_buildMap.setup(centre,sun,radii[i],size);
+        m_buildMap.setup(centre,c.stamp ? vrSunBasis(c.map.light,sun) : sun,radii[i],size);
         m_vertices.clear();
         m_seen.clear();
         m_remaining=240000;
@@ -260,7 +259,13 @@ namespace dxvk {
     unsigned source=3;
     for (int i=2;i>=0;--i) {
       auto& c=m_maps[i];
-      if (c.stamp && c.map.covers(centre,sun,radii[i])) source=i;
+      if (c.stamp && (c.map.covers(centre,sun,radii[i]) ||
+          (i==2 && c.map.partialFar(centre,sun,radii[i])))) {
+        source=i;
+        // On late refreshes ease back from the coarser map over several
+        // stereo pairs. A normal in-coverage refresh stays fully weighted.
+        c.weight=i==2 ? 1.f : std::min(c.weight+.125f,c.map.weight(centre,sun));
+      } else c.weight=0;
       if (source==3) return;
       m_source[i]=source;
     }
@@ -279,7 +284,9 @@ namespace dxvk {
         std::copy_n(c.map.row[j],3,rows[j]);
         rows[j][3]=VrSunMap::project(c.map.row[j],eye);
       }
-      rows[3][0]=std::max(.08f,.4f*c.map.texel)/(2*c.map.reach);
+      auto bias=c.map.bias();
+      std::copy(bias.begin(),bias.end(),rows[3]);
+      rows[3][3]=m_maps[i].weight;
       DWORD slot=3+i;
       d->SetSamplerState(slot,D3DSAMP_MINFILTER,D3DTEXF_POINT);
       d->SetSamplerState(slot,D3DSAMP_MAGFILTER,D3DTEXF_POINT);
